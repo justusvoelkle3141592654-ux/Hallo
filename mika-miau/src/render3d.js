@@ -7,6 +7,12 @@ import { TileArt } from './art2d/tiles.js';
 import { lerp, damp, clamp, hash2, shade } from './util.js';
 
 const MODEL_DIR = new URL('../assets/models/', import.meta.url).href;
+// A hosting page may serve the models from other addresses: window.MIKA_MODEL_URLS maps
+// 'folder/file.glb' to a url. Without it the models load from assets/models/.
+function modelUrl(file) {
+  const map = globalThis.MIKA_MODEL_URLS;
+  return (map && map[file]) || MODEL_DIR + file;
+}
 const FILES = {
   catToy: 'kenney-cube-pets/animal-cat.glb',
   dogToy: 'kenney-cube-pets/animal-dog.glb',
@@ -106,7 +112,7 @@ function loadAssets(onProgress) {
   assetPromise = Promise.all(
     keys.map((k) =>
       loader
-        .loadAsync(MODEL_DIR + FILES[k])
+        .loadAsync(modelUrl(FILES[k]))
         .then((g) => {
           ASSETS[k] = g;
         })
