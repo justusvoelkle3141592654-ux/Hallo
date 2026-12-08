@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Mika Miau – Das Wunder-Abenteuer</title>
+<meta name="description" content="Ein Jump-and-Run im Browser mit der Katze Mika: Wunder-Effekte, Power-ups, Abzeichen, Weltkarte, 2D- und 3D-Ansicht, verspielter und realistischer Stil.">
+<meta name="theme-color" content="#2a2433">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <div id="view" aria-hidden="true"></div>
+  <div id="labels" aria-hidden="true"></div>
+
+  <!-- ===== HUD ===== -->
+  <div id="hud" class="hidden">
+    <div class="hud-left">
+      <div class="hud-pill" title="Leben"><span class="ico ico-cat"></span><span id="hud-lives">5</span></div>
+      <div class="hud-pill" title="Münzen"><span class="ico ico-coin"></span><span id="hud-coins">0</span></div>
+      <div class="hud-pill hud-score" title="Punkte"><span id="hud-score">0000000</span></div>
+    </div>
+    <div class="hud-center">
+      <div class="hud-big" id="hud-big" title="Pfotenmünzen"><span></span><span></span><span></span></div>
+      <div class="hud-wonder hidden" id="hud-wonder"><div class="bar"><i id="hud-wonder-bar"></i></div><b id="hud-wonder-name">Wunder!</b></div>
+    </div>
+    <div class="hud-right">
+      <div class="hud-pill hud-level" id="hud-level">1-1</div>
+      <button class="hud-btn" id="btn-pause" data-action="pause" aria-label="Pause"><span class="pause-ico"></span></button>
+    </div>
+  </div>
+  <div id="banner" class="hidden"><small id="banner-sub"></small><span id="banner-text"></span></div>
+
+  <!-- ===== Touch controls ===== -->
+  <div id="touch" class="hidden" aria-hidden="true">
+    <div class="pad-left">
+      <button class="tbtn" data-touch="left" aria-label="Links"><i class="arr l"></i></button>
+      <button class="tbtn" data-touch="down" aria-label="Runter"><i class="arr d"></i></button>
+      <button class="tbtn" data-touch="right" aria-label="Rechts"><i class="arr r"></i></button>
+    </div>
+    <div class="pad-right">
+      <button class="tbtn tbtn-b" data-touch="run" aria-label="Rennen / Werfen">B</button>
+      <button class="tbtn tbtn-a" data-touch="jump" aria-label="Springen">A</button>
+    </div>
+  </div>
+
+  <!-- ===== Title ===== -->
+  <section id="screen-title" class="screen hidden" aria-label="Hauptmenü">
+    <div class="title-wrap">
+      <div class="title-hero">
+        <canvas id="title-cat" width="420" height="360" aria-hidden="true"></canvas>
+        <div class="logo">
+          <h1><span class="l1">Mika</span> <span class="l2">Miau</span></h1>
+          <p class="tagline">Das Wunder-Abenteuer</p>
+        </div>
+      </div>
+      <div class="title-menu">
+        <button class="btn btn-primary btn-big" data-action="play" id="btn-play">Spielen</button>
+        <div class="seg-group">
+          <div class="seg" role="radiogroup" aria-label="Darstellung">
+            <button role="radio" data-set="mode" data-value="2d">2D</button>
+            <button role="radio" data-set="mode" data-value="3d">3D</button>
+          </div>
+          <div class="seg" role="radiogroup" aria-label="Stil">
+            <button role="radio" data-set="style" data-value="playful">Verspielt</button>
+            <button role="radio" data-set="style" data-value="realistic">Realistisch</button>
+          </div>
+        </div>
+        <div class="row">
+          <button class="btn" data-action="options">Optionen</button>
+          <button class="btn" data-action="help">Steuerung</button>
+          <button class="btn" data-action="credits">Credits</button>
+        </div>
+      </div>
+    </div>
+    <p class="title-foot">Tastatur · Gamepad · Touch &nbsp;|&nbsp; <span id="save-note"></span></p>
+  </section>
+
+  <!-- ===== World map ===== -->
+  <section id="screen-map" class="screen hidden" aria-label="Weltkarte">
+    <div class="map-top">
+      <button class="btn btn-small" data-action="title">◀ Menü</button>
+      <h2>Katzeninsel</h2>
+      <div class="map-stats">
+        <span class="hud-pill"><span class="ico ico-cat"></span><span id="map-lives">5</span></span>
+        <span class="hud-pill"><span class="ico ico-coin"></span><span id="map-coins">0</span></span>
+        <span class="hud-pill"><span class="ico ico-stone"></span><span id="map-stones">0</span></span>
+      </div>
+    </div>
+    <div class="map-body">
+      <div class="map-canvas" id="map-canvas"></div>
+      <aside class="map-panel" id="map-panel">
+        <p class="lvl-id" id="mp-id">1-1</p>
+        <h3 id="mp-name">Sonnenwiese</h3>
+        <p class="lvl-desc" id="mp-desc"></p>
+        <div class="mp-collect">
+          <div><small>Pfotenmünzen</small><div class="slots" id="mp-big"></div></div>
+          <div><small>Mondsteine</small><div class="slots" id="mp-stones"></div></div>
+        </div>
+        <p class="mp-best" id="mp-best"></p>
+        <div class="badge-pick">
+          <small>Abzeichen</small>
+          <div class="badge-row">
+            <button class="btn btn-icon" data-action="badge-prev" aria-label="Vorheriges Abzeichen">◀</button>
+            <div class="badge-cur" id="mp-badge"><span class="badge-ico"></span><b></b><em></em></div>
+            <button class="btn btn-icon" data-action="badge-next" aria-label="Nächstes Abzeichen">▶</button>
+          </div>
+        </div>
+        <button class="btn btn-primary btn-big" data-action="start-level" id="btn-start">Los!</button>
+        <button class="btn" data-action="shop">Laden &amp; Abzeichen</button>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ===== Pause ===== -->
+  <section id="screen-pause" class="screen modal hidden" aria-label="Pause">
+    <div class="panel">
+      <h2>Pause</h2>
+      <div class="col">
+        <button class="btn btn-primary" data-action="resume">Weiter</button>
+        <button class="btn" data-action="restart">Level neu starten</button>
+        <button class="btn" data-action="options">Optionen</button>
+        <button class="btn" data-action="help">Steuerung</button>
+        <button class="btn" data-action="quit">Zur Karte</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== Options ===== -->
+  <section id="screen-options" class="screen modal hidden" aria-label="Optionen">
+    <div class="panel panel-wide">
+      <h2>Optionen</h2>
+      <div class="opt-grid">
+        <label>Darstellung</label>
+        <div class="seg" role="radiogroup" aria-label="Darstellung">
+          <button role="radio" data-set="mode" data-value="2d">2D</button>
+          <button role="radio" data-set="mode" data-value="3d">3D</button>
+        </div>
+        <label>Stil</label>
+        <div class="seg" role="radiogroup" aria-label="Stil">
+          <button role="radio" data-set="style" data-value="playful">Verspielt</button>
+          <button role="radio" data-set="style" data-value="realistic">Realistisch</button>
+        </div>
+        <label>Grafikqualität</label>
+        <div class="seg" role="radiogroup" aria-label="Grafikqualität">
+          <button role="radio" data-set="quality" data-value="high">Hoch</button>
+          <button role="radio" data-set="quality" data-value="low">Schnell</button>
+        </div>
+        <label for="opt-music">Musik</label>
+        <input type="range" id="opt-music" min="0" max="1" step="0.05">
+        <label for="opt-sfx">Soundeffekte</label>
+        <input type="range" id="opt-sfx" min="0" max="1" step="0.05">
+        <label>Bildschirmwackeln</label>
+        <div class="seg" role="radiogroup" aria-label="Bildschirmwackeln">
+          <button role="radio" data-set="shake" data-value="true">An</button>
+          <button role="radio" data-set="shake" data-value="false">Aus</button>
+        </div>
+        <label>Touch-Steuerung</label>
+        <div class="seg" role="radiogroup" aria-label="Touch-Steuerung">
+          <button role="radio" data-set="touch" data-value="auto">Auto</button>
+          <button role="radio" data-set="touch" data-value="on">An</button>
+          <button role="radio" data-set="touch" data-value="off">Aus</button>
+        </div>
+      </div>
+      <div class="row">
+        <button class="btn btn-danger btn-small" data-action="reset-save">Spielstand löschen</button>
+        <button class="btn btn-primary" data-action="back">Fertig</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== Help ===== -->
+  <section id="screen-help" class="screen modal hidden" aria-label="Steuerung">
+    <div class="panel panel-wide">
+      <h2>Steuerung</h2>
+      <div class="help-grid">
+        <div><kbd>←</kbd><kbd>→</kbd> / <kbd>A</kbd><kbd>D</kbd></div><div>Laufen</div>
+        <div><kbd>Leertaste</kbd> / <kbd>↑</kbd> / <kbd>W</kbd></div><div>Springen (länger halten = höher)</div>
+        <div><kbd>Shift</kbd> / <kbd>J</kbd></div><div>Rennen · mit Wollknäuel-Kraft: werfen</div>
+        <div><kbd>↓</kbd> / <kbd>S</kbd></div><div>Ducken · in der Luft: Stampfer · in Katzentunnel kriechen</div>
+        <div><kbd>Esc</kbd> / <kbd>P</kbd></div><div>Pause</div>
+        <div>Gamepad</div><div>Steuerkreuz/Stick, A springen, X/B rennen, Start Pause</div>
+      </div>
+      <h3>Tipps</h3>
+      <ul class="tips">
+        <li><b>Fisch</b> macht Mika groß, <b>Wollknäuel</b> lässt sie Knäuel werfen, mit der <b>Pusteblume</b> schwebt sie.</li>
+        <li>Die <b>Zauberminze</b> löst ein Wunder aus. Sammle danach den <b>Mondstein</b>, um es zu beenden.</li>
+        <li>Am Ziel wartet ein weiterer Mondstein. Je höher du am Kratzbaum landest, desto mehr Punkte.</li>
+        <li>Pro Level gibt es drei versteckte <b>Pfotenmünzen</b>.</li>
+        <li>Vor jedem Level kannst du ein <b>Abzeichen</b> wählen. Weitere gibt es im Laden.</li>
+      </ul>
+      <div class="row"><button class="btn btn-primary" data-action="back">Alles klar</button></div>
+    </div>
+  </section>
+
+  <!-- ===== Credits ===== -->
+  <section id="screen-credits" class="screen modal hidden" aria-label="Credits">
+    <div class="panel panel-wide credits">
+      <h2>Credits</h2>
+      <p>Spielidee, Code, 2D-Grafik, Musik und Soundeffekte wurden für dieses Spiel erstellt. Die Musik wird live im Browser erzeugt.</p>
+      <h3>3D-Modelle (aus dem Internet)</h3>
+      <ul id="credits-list"></ul>
+      <h3>Technik</h3>
+      <p>three.js (MIT-Lizenz) für die 3D-Ansicht.</p>
+      <div class="row"><button class="btn btn-primary" data-action="back">Schließen</button></div>
+    </div>
+  </section>
+
+  <!-- ===== Shop ===== -->
+  <section id="screen-shop" class="screen modal hidden" aria-label="Laden">
+    <div class="panel panel-wide">
+      <h2>Kiosk Schnurrhaar</h2>
+      <p class="shop-wallet">Du hast <span class="ico ico-coin"></span> <b id="shop-coins">0</b> Münzen</p>
+      <h3>Vorräte</h3>
+      <div class="shop-list" id="shop-items"></div>
+      <h3>Abzeichen</h3>
+      <div class="shop-list" id="shop-badges"></div>
+      <div class="row"><button class="btn btn-primary" data-action="back">Zurück</button></div>
+    </div>
+  </section>
+
+  <!-- ===== Results ===== -->
+  <section id="screen-results" class="screen modal hidden" aria-label="Level geschafft">
+    <div class="panel results">
+      <h2>Geschafft!</h2>
+      <p class="res-level" id="res-level"></p>
+      <div class="res-grid">
+        <span>Münzen</span><b id="res-coins">0</b>
+        <span>Pfotenmünzen</span><b class="slots" id="res-big"></b>
+        <span>Mondsteine</span><b class="slots" id="res-stones"></b>
+        <span>Punkte</span><b id="res-score">0</b>
+      </div>
+      <p class="res-new" id="res-new"></p>
+      <div class="row"><button class="btn btn-primary btn-big" data-action="results-ok">Weiter</button></div>
+    </div>
+  </section>
+
+  <!-- ===== Game over ===== -->
+  <section id="screen-gameover" class="screen modal hidden" aria-label="Game Over">
+    <div class="panel">
+      <h2>Oh nein!</h2>
+      <p>Mika hat keine Leben mehr und ruht sich kurz aus. Auf der Karte geht es mit 5 Leben weiter – dein Fortschritt bleibt erhalten.</p>
+      <div class="row"><button class="btn btn-primary" data-action="gameover-ok">Zur Karte</button></div>
+    </div>
+  </section>
+
+  <div id="loading" class="hidden"><div class="spinner"></div><p id="loading-text">Lädt …</p></div>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <div id="fade"></div>
+  <noscript><p class="noscript">Dieses Spiel braucht JavaScript.</p></noscript>
+</div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

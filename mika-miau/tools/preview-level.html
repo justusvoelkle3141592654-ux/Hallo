@@ -1,0 +1,29 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>level preview</title>
+<style>html,body{margin:0;height:100%;background:#000} #view{position:absolute;inset:0}</style></head>
+<body><div id="view"></div>
+<script type="module">
+import { World, emptyInput } from '../src/world.js';
+import { LEVELS, levelById } from '../src/levels.js';
+import { Renderer2D } from '../src/render2d.js';
+import { defaultSettings } from '../src/save.js';
+const q = new URLSearchParams(location.search);
+const id = q.get('level') || '1-1';
+const style = q.get('style') || 'playful';
+const steps = +(q.get('steps') || 60);
+const camx = q.get('x');
+const def = levelById(id);
+const session = { coins: 0, lifeCoins: 0, score: 0, lives: 5, bigCoins: [], badge: 'doublejump', power: q.get('power') || 'small', settings: defaultSettings(), checkpoint: null };
+const world = new World(def, session, {});
+const r = new Renderer2D(document.getElementById('view'), { style, quality: 'high' });
+const v = r.viewSize();
+world.setViewSize(v.w, v.h);
+r.attach(world);
+if (q.get('wonder')) world.startWonder({ cx: world.player.cx, cy: world.player.cy });
+const inp = emptyInput();
+if (camx) { world.player.x = +camx; world.player.y = +(q.get('y') || 12); world.snapCamera(); }
+for (let i = 0; i < steps; i++) { inp.right = q.get('run') === '1'; world.update(1/60, inp); for (const ev of world.events) r.handleEvent(ev); world.events.length = 0; }
+for (let i = 0; i < 3; i++) r.render(1, 1/60);
+window.results = { ts: r.ts, view: v, cam: world.camera, player: [world.player.x, world.player.y] };
+window.done = true;
+</script></body></html>

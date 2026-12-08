@@ -1,0 +1,28 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>cat preview</title>
+<style>body{margin:0;background:#888} canvas{display:block}</style></head>
+<body><canvas id="c" width="1600" height="1100"></canvas>
+<script type="module">
+import { drawCat, catPalette } from '../src/art2d/cat.js';
+const c = document.getElementById('c');
+const ctx = c.getContext('2d');
+const poses = ['idle','walk','run','jump','fall','crouch','wall','pound','dead','pole','sit','glide','float'];
+const forms = [['small','playful'],['big','playful'],['yarn','playful'],['dandelion','playful'],['small','realistic'],['big','realistic'],['yarn','realistic'],['dandelion','realistic']];
+const ts = 92;
+ctx.fillStyle = '#9fd4ff'; ctx.fillRect(0,0,c.width,c.height/2);
+ctx.fillStyle = '#cfe8c0'; ctx.fillRect(0,c.height/2,c.width,c.height/2);
+forms.forEach(([form, style], row) => {
+  poses.forEach((pose, col) => {
+    const x = 70 + col * 118, y = 120 + row * 128;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(ts, ts);
+    ctx.fillStyle = 'rgba(0,0,0,0.15)';
+    ctx.fillRect(-0.6, 0, 1.2, 0.02);
+    const P = { outline: style === 'playful', real: style === 'realistic', lw: 0.045, ink: '#2a2433' };
+    drawCat(ctx, P, { form, pose, phase: 1.1, t: 1.3, blink: false, glide: pose === 'glide', pal: catPalette(), spin: 0.2, throwAnim: 0 });
+    ctx.restore();
+  });
+});
+window.done = true;
+</script></body></html>
