@@ -868,6 +868,9 @@ export class UI {
     }
     if (i === this.mapSel && !this.avatar.walk) return;
     this.mapSel = i;
+    // remember where Mika stands on the map, also across reloads
+    this.game.save.data.lastLevel = l.id;
+    this.game.save.save();
     this.walkTo(i);
     this.renderPanel();
     this.game.audio.sfx('select');

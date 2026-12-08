@@ -1,5 +1,5 @@
 // Enemies, items, collectibles, platforms and projectiles.
-import { T, SOLID } from './config.js';
+import { T, SOLID, PHYS } from './config.js';
 import { clamp, damp, overlaps, sign } from './util.js';
 
 export class Entity {
@@ -183,11 +183,12 @@ export class Spring extends Entity {
       p.y = this.y - p.h;
       if (p.state === 'pound') p.state = 'normal';
       const held = this.world.input.jump;
-      p.vy = -(held ? 28.5 : 24);
+      p.vy = -(held ? PHYS.springHeld : PHYS.spring);
       p.onGround = false;
       p.airJumps = 1;
       p.puffs = 1;
       p.jumpHeld = held;
+      p.springBoost = true;
       p.squash = -0.35;
       this.compress = 1;
       this.world.emit('spring', { x: this.cx, y: this.y });
@@ -330,7 +331,12 @@ export class Platform extends Entity {
         if (this.fallT > 0.5) {
           this.vy = Math.min(this.vy + 32 * dt, 14);
           this.y += this.vy * dt;
-          if (this.y > w.h + 3) {
+          // vanish in a pit, on the ground or in water instead of sinking through them
+          const under = w.tile(Math.floor(this.x + this.w / 2), Math.floor(this.y + this.h * 0.5));
+          const landed = w.boxHitsSolid(this.x + 0.1, this.y, this.w - 0.2, this.h);
+          if (this.y > w.h + 3 || landed || under === T.WATER) {
+            if (landed) w.emit('poof', { x: this.x + this.w / 2, y: this.y });
+            else if (under === T.WATER) w.emit('splash', { x: this.x + this.w / 2, y: this.y });
             this.gone = true;
             this.respawnT = 3;
           }

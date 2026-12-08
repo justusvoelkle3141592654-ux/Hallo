@@ -21,6 +21,7 @@ export class Player {
     this.coyote = 0;
     this.jumpBuffer = 0;
     this.jumpHeld = false;
+    this.springBoost = false; // a spring launch rises at full height without holding jump
     this.airJumps = 1;
     this.puffs = 1;
     this.state = 'normal'; // normal | pound | dead | goal | tunnel | rescue
@@ -170,6 +171,8 @@ export class Player {
   bounceOff(held) {
     const g = this.world.gravityDir;
     this.vy = -(held ? PHYS.stompBounceHeld : PHYS.stompBounce) * g;
+    this.jumpHeld = held;
+    this.springBoost = false;
     this.onGround = false;
     this.airJumps = 1;
     this.puffs = 1;
@@ -313,7 +316,8 @@ export class Player {
     } else {
       const rising = this.vy * g < 0;
       let G;
-      if (rising) G = inp.jump && this.jumpHeld ? PHYS.gHold : PHYS.gRelease;
+      if (!rising) this.springBoost = false;
+      if (rising) G = (inp.jump && this.jumpHeld) || this.springBoost ? PHYS.gHold : PHYS.gRelease;
       else G = PHYS.gFall;
       if (rising && inp.jump && Math.abs(this.vy) < 2.6) G *= 0.55;
       this.vy += G * gs * g * dt;
@@ -457,6 +461,7 @@ export class Player {
     this.coyote = 0;
     this.jumpBuffer = 0;
     this.jumpHeld = true;
+    this.springBoost = false;
     this.riding = null;
     this.squash = -0.28;
     w.emit('jump', { x: this.cx, y: g > 0 ? this.y + this.h : this.y, big: this.big });
@@ -468,6 +473,7 @@ export class Player {
     this.airJumps--;
     this.jumpBuffer = 0;
     this.jumpHeld = true;
+    this.springBoost = false;
     this.squash = -0.3;
     this.spin = 0;
     this.world.emit('airjump', { x: this.cx, y: this.cy });
@@ -479,6 +485,7 @@ export class Player {
     this.puffs--;
     this.jumpBuffer = 0;
     this.jumpHeld = true;
+    this.springBoost = false;
     this.world.emit('puff', { x: this.cx, y: this.cy });
   }
 
@@ -492,6 +499,7 @@ export class Player {
     this.lockDir = away;
     this.jumpBuffer = 0;
     this.jumpHeld = true;
+    this.springBoost = false;
     this.wallDir = 0;
     this.walljumpAnim = 0.25;
     this.squash = -0.2;
