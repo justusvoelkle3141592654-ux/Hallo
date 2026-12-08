@@ -5,6 +5,7 @@ import * as THREE from '../vendor/three.bundle.min.js';
 import { T, THEMES, VIEW_TILES_H, SOLID } from './config.js';
 import { TileArt } from './art2d/tiles.js';
 import { lerp, damp, clamp, hash2, shade } from './util.js';
+import { RealScenery } from './real/scenery.js';
 
 const MODEL_DIR = new URL('../assets/models/', import.meta.url).href;
 // A hosting page may serve the models from other addresses: window.MIKA_MODEL_URLS maps
@@ -72,7 +73,26 @@ const FILES = {
   basket: 'polyfork/woven-storage-basket-983d80.glb',
   cushion: 'polyfork/cushion-121479.glb',
   trampoline: 'polyfork/backyard-trampoline-2779ec.glb',
+  // Poly Haven (CC0), reduced with gltf-transform: used by the realistic look
+  phBarrel: 'polyhaven/Barrel_01.glb',
+  phBarrel3: 'polyhaven/barrel_03.glb',
+  phCrate: 'polyhaven/wooden_crate_01.glb',
+  phLamp: 'polyhaven/street_lamp_01.glb',
+  phTrash: 'polyhaven/metal_trash_can.glb',
+  phRocks1: 'polyhaven/rock_moss_set_01.glb',
+  phRocks2: 'polyhaven/rock_moss_set_02.glb',
+  phBoulder: 'polyhaven/namaqualand_boulder_02.glb',
 };
+
+// Graphics presets: pixel ratio limit, shadow map size (0 = off), bloom, plant density,
+// texture filtering and landscape grid step.
+const QUALITY = {
+  low: { dpr: 1, shadow: 0, bloom: false, plants: 0.4, aniso: 2, land: 3 },
+  medium: { dpr: 1.25, shadow: 1024, bloom: false, plants: 0.7, aniso: 4, land: 2 },
+  high: { dpr: 1.75, shadow: 2048, bloom: true, plants: 1, aniso: 8, land: 1.5 },
+  ultra: { dpr: 2.5, shadow: 4096, bloom: true, plants: 1.4, aniso: 16, land: 1 },
+};
+const realScenes = new Map();
 
 const ZF = 0.55; // front face of the terrain (the play plane is z = 0)
 const ZB = -2.6; // back face of the terrain
@@ -449,7 +469,12 @@ export class Renderer3D {
     this.kind = '3d';
     this.container = container;
     this.style = opts.style || 'playful';
-    this.quality = opts.quality || 'high';
+    this.quality = QUALITY[opts.quality] ? opts.quality : 'high';
+    this.qual = QUALITY[this.quality];
+    this.dprScale = 1; // automatic resolution: lowered when frames take too long
+    this.perf = { ema: 1 / 60, slow: 0, fast: 0 };
+    this.msaa = true;
+    this.envMaps = new Map();
     const r = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', alpha: false });
     r.domElement.className = 'game-canvas';
     r.outputColorSpace = THREE.SRGBColorSpace;
@@ -500,6 +525,44 @@ export class Renderer3D {
     await loadAssets(onProgress);
   }
 
+  get aniso() {
+    return Math.min(this.qual.aniso, this.renderer.capabilities.getMaxAnisotropy());
+  }
+
+  /** Loads the realistic look of a world theme before its level is shown (no-op for the playful style). */
+  async prepare(theme, onProgress) {
+    if (!this.real || !theme) return;
+    let rs = realScenes.get(theme);
+    if (!rs) {
+      rs = new RealScenery(theme);
+      realScenes.set(theme, rs);
+    }
+    try {
+      await rs.load(this.aniso, onProgress);
+    } catch (err) {
+      console.warn('Realistische Welt konnte nicht geladen werden:', theme, err && err.message);
+    }
+  }
+
+  /** True when a level of this theme can be shown with its full look right away. */
+  prepared(theme) {
+    const rs = realScenes.get(theme);
+    return !this.real || !!(rs && rs.ready);
+  }
+
+  /** Lighting from the sky panorama, prefiltered once per theme. */
+  envMap(rs) {
+    if (!rs.sky || !rs.sky.env) return null;
+    let t = this.envMaps.get(rs.theme);
+    if (!t) {
+      const pm = new THREE.PMREMGenerator(this.renderer);
+      t = this.track(pm.fromEquirectangular(rs.sky.env).texture);
+      pm.dispose();
+      this.envMaps.set(rs.theme, t);
+    }
+    return t;
+  }
+
   track(o) {
     this.disposables.push(o);
     return o;
@@ -531,8 +594,10 @@ export class Renderer3D {
   }
 
   setQuality(q) {
-    if (q === this.quality) return;
+    if (!QUALITY[q] || q === this.quality) return;
     this.quality = q;
+    this.qual = QUALITY[q];
+    this.dprScale = 1;
     this.applyQuality();
     this.resize();
     if (this.world) this.build();
@@ -540,14 +605,20 @@ export class Renderer3D {
 
   applyQuality() {
     const r = this.renderer;
-    const high = this.quality === 'high';
-    r.shadowMap.enabled = high;
+    const q = this.qual;
+    r.shadowMap.enabled = q.shadow > 0;
+    r.shadowMap.type = THREE.PCFShadowMap;
     r.toneMapping = this.real ? THREE.NeutralToneMapping : THREE.NoToneMapping;
     r.toneMappingExposure = 1;
+    if (this.composer && this.composer.dispose) this.composer.dispose();
     this.composer = null;
-    if (high && this.real) {
+    this.msaa = true;
+    if (q.bloom && this.real) {
       try {
-        const c = new THREE.EffectComposer(r);
+        // multisampled target keeps anti-aliasing (and soft plant edges) with post processing
+        const size = r.getDrawingBufferSize(new THREE.Vector2());
+        const target = new THREE.WebGLRenderTarget(Math.max(1, size.x), Math.max(1, size.y), { type: THREE.HalfFloatType, samples: 4 });
+        const c = new THREE.EffectComposer(r, target);
         c.addPass(new THREE.RenderPass(this.scene, this.camera));
         this.bloom = new THREE.UnrealBloomPass(new THREE.Vector2(256, 256), 0.22, 0.25, 1.15);
         c.addPass(this.bloom);
@@ -572,7 +643,7 @@ export class Renderer3D {
     const rect = this.container.getBoundingClientRect();
     const w = Math.max(64, Math.round(rect.width));
     const h = Math.max(64, Math.round(rect.height));
-    const dpr = Math.min(window.devicePixelRatio || 1, this.quality === 'high' ? 1.75 : 1);
+    const dpr = Math.max(0.5, Math.min(window.devicePixelRatio || 1, this.qual.dpr) * this.dprScale);
     this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(w, h, false);
     this.renderer.domElement.style.width = '100%';
@@ -639,7 +710,10 @@ export class Renderer3D {
     let m = this.matCache.get(key);
     if (m) return m;
     const color = colorOverride ? new THREE.Color(colorOverride) : src.color ? src.color.clone() : new THREE.Color('#ffffff');
-    if (this.real) {
+    if (this.real && src.transmission > 0) {
+      // glass: a light, slightly glowing transparent material instead of the costly transmission pass
+      m = new THREE.MeshStandardMaterial({ color: '#fff4dc', emissive: '#ffc878', emissiveIntensity: 0.9, roughness: 0.08, transparent: true, opacity: 0.55, depthWrite: false });
+    } else if (this.real) {
       m = src.clone();
       if (colorOverride) m.color = color;
       if (m.roughness !== undefined) m.roughness = Math.max(0.45, m.roughness);
@@ -679,6 +753,8 @@ export class Renderer3D {
       const skinned = !!g.scene.getObjectByProperty('isSkinnedMesh', true);
       inner = skinned ? THREE.cloneSkinned(g.scene) : g.scene.clone(true);
       if (skinned) geos = mergeSkinned(inner);
+      // model sets: keep only the named top level parts (o.nodes)
+      if (o.nodes) for (const c of [...inner.children]) if (!o.nodes.includes(c.name)) inner.remove(c);
     } else {
       inner = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.6, 0.6), this.mat('#ff66cc'));
     }
@@ -766,6 +842,8 @@ export class Renderer3D {
     if (this.playerLight) this.playerLight.dispose();
     this.sun = null;
     this.playerLight = null;
+    this.sunSprite = null;
+    this.moon = null;
     this.root = new THREE.Group();
     this.scene.add(this.root);
     this.root.add(this.particles);
@@ -779,6 +857,20 @@ export class Renderer3D {
     const th = THEMES[w.theme];
     this.theme = th;
     this.themeKey = w.theme;
+    // realistic look: Poly Haven textures, plants and sky, once they are loaded for this theme
+    this.rs = null;
+    if (this.real) {
+      const rs = realScenes.get(w.theme);
+      if (rs && rs.ready) this.rs = rs;
+      else {
+        // shown without them for a moment, rebuilt when they arrive
+        this.prepare(w.theme).then(() => {
+          const now = realScenes.get(w.theme);
+          if (this.world === w && this.real && !this.rs && now && now.ready) this.build();
+        });
+      }
+    }
+    this.uvs = this.rs ? { dirt: 4, cap: 3, stone: 2, semi: 2.4 } : { dirt: 4, cap: 2, stone: 0, semi: 1 };
     this.art = new TileArt(w.theme, th, this.style, 64);
     this.tileCopy = w.tiles.slice();
     this.makeTileMaterials();
@@ -787,8 +879,13 @@ export class Renderer3D {
     for (let i = 0; i < n; i++) this.chunks.push(this.buildChunk(i));
     for (let y = 0; y < w.h; y++) for (let x = 0; x < w.w; x++) this.syncBlock(x, y);
     this.buildBackWalls();
-    this.buildProps();
-    this.buildBackdrop();
+    if (this.rs) {
+      this.rs.build(this);
+      this.buildAmbient();
+    } else {
+      this.buildProps();
+      this.buildBackdrop();
+    }
     // soft round shadow under Mika, so jumps are easy to judge
     const blobGeo = new THREE.PlaneGeometry(1, 1);
     blobGeo.rotateX(-Math.PI / 2);
@@ -840,6 +937,7 @@ export class Renderer3D {
     };
     this.M.backWall.color.set(k === 'cave' ? '#4a3f6a' : '#6a5a50');
     Object.assign(this.M, this.semiMaterials());
+    if (this.rs) Object.assign(this.M, this.rs.materials(this));
   }
 
   /** Look of one way platforms: wooden planks, crystal slabs, metal or clouds. */
@@ -924,6 +1022,7 @@ export class Renderer3D {
     const spikes = [];
     const clouds = [];
     const capped = (x, y) => w.tile(x, y) === T.GROUND && !solid(x, y - 1);
+    const uvs = this.uvs;
     for (let x = g.userData.x0; x < g.userData.x1; x++) {
       for (let y = 0; y < w.h; y++) {
         const t = w.tile(x, y);
@@ -936,7 +1035,7 @@ export class Renderer3D {
           const open = !solid(x, y - 1);
           dirt.box(X0, Y0, ZB, X1, Y1, ZF, {
             front: true, top: false, bottom: !solid(x, y + 1), left: !solid(x - 1, y), right: !solid(x + 1, y),
-          }, 4);
+          }, uvs.dirt);
           if (open) {
             const l = capped(x - 1, y);
             const r = capped(x + 1, y);
@@ -944,20 +1043,20 @@ export class Renderer3D {
             const ovR = r ? 0 : 0.07;
             cap.box(X0 - ovL, Y1 - 0.17, ZB - 0.05, X1 + ovR, Y1 + 0.07, ZF + 0.07, {
               front: true, top: true, bottom: true, left: !l, right: !r,
-            }, 2);
+            }, uvs.cap);
           }
         } else if (t === T.STONE || t === T.ICE) {
           (t === T.STONE ? stone : ice).box(X0, Y0, ZB, X1, Y1, ZF, {
             front: true, top: !solid(x, y - 1), bottom: !solid(x, y + 1), left: !solid(x - 1, y), right: !solid(x + 1, y),
-          });
+          }, t === T.STONE ? uvs.stone : 0);
         } else if (t === T.SEMI) {
           if (this.M.semiKind === 'cloud') {
             clouds.push([x, Y1]);
           } else {
             const l = w.tile(x - 1, y) === T.SEMI;
             const r = w.tile(x + 1, y) === T.SEMI;
-            semi.box(X0, Y1 - 0.3, -1.5, X1, Y1, 0.45, { front: true, bottom: true, left: !l, right: !r }, 1);
-            semiTop.box(X0, Y1 - 0.3, -1.5, X1, Y1, 0.45, { top: true }, 1);
+            semi.box(X0, Y1 - 0.3, -1.5, X1, Y1, 0.45, { front: true, bottom: true, left: !l, right: !r }, uvs.semi);
+            semiTop.box(X0, Y1 - 0.3, -1.5, X1, Y1, 0.45, { top: true }, uvs.semi);
           }
         } else if (t === T.WATER) {
           const surface = w.tile(x, y - 1) !== T.WATER;
@@ -1314,37 +1413,47 @@ export class Renderer3D {
     const k = this.themeKey;
     const env = ENV[k] || ENV.meadow;
     const real = this.real;
+    const rc = this.rs ? this.rs.cfg : null;
     // sky background
     const sky = real ? th.skyReal : th.sky;
     this.skyTex = this.tex('skygrad', () => gradientCanvas(sky));
     this.scene.background = this.skyTex;
     this.scene.fog = new THREE.Fog(new THREE.Color(th.fog), this.dist + (real ? 26 : 14), this.dist + (real ? 170 : 120));
-    // environment map for PBR reflections
+    if (this.rs) this.rs.applySky(this);
+    // environment map for PBR reflections: the theme's sky panorama, or a neutral room
     if (real) {
-      if (!this.envTex) {
-        const pm = new THREE.PMREMGenerator(this.renderer);
-        this.envTex = this.track(pm.fromScene(new THREE.RoomEnvironment(), 0.04).texture);
-        pm.dispose();
+      const pano = this.rs ? this.envMap(this.rs) : null;
+      if (pano) {
+        this.scene.environment = pano;
+        this.scene.environmentIntensity = rc.env;
+      } else {
+        if (!this.envTex) {
+          const pm = new THREE.PMREMGenerator(this.renderer);
+          this.envTex = this.track(pm.fromScene(new THREE.RoomEnvironment(), 0.04).texture);
+          pm.dispose();
+        }
+        this.scene.environment = this.envTex;
+        this.scene.environmentIntensity = k === 'cave' || k === 'night' ? 0.25 : 0.45;
       }
-      this.scene.environment = this.envTex;
-      this.scene.environmentIntensity = k === 'cave' || k === 'night' ? 0.25 : 0.45;
     } else this.scene.environment = null;
     // lights live inside the mirrored root so the flip wonder stays consistent
-    this.hemi = new THREE.HemisphereLight(env.hemi[0], env.hemi[1], env.hemi[2] * (real ? env.real : 1.25));
-    this.hemiBase = { sky: new THREE.Color(env.hemi[0]), ground: new THREE.Color(env.hemi[1]), i: this.hemi.intensity };
+    const hemi = rc ? rc.hemi : [env.hemi[0], env.hemi[1], env.hemi[2] * (real ? env.real : 1.25)];
+    this.hemi = new THREE.HemisphereLight(hemi[0], hemi[1], hemi[2]);
+    this.hemiBase = { sky: new THREE.Color(hemi[0]), ground: new THREE.Color(hemi[1]), i: this.hemi.intensity };
     this.root.add(this.hemi);
-    this.sun = new THREE.DirectionalLight(env.sun[0], env.sun[1] * (real ? 1 : 0.85));
+    const sunCfg = rc ? rc.sun : [env.sun[0], env.sun[1] * (real ? 1 : 0.85), env.dir];
+    this.sun = new THREE.DirectionalLight(sunCfg[0], sunCfg[1]);
     this.sunBase = this.sun.intensity;
-    this.sunDir = new THREE.Vector3(...env.dir).normalize();
-    this.sun.castShadow = this.quality === 'high';
+    this.sunDir = new THREE.Vector3(...sunCfg[2]).normalize();
+    this.sun.castShadow = this.qual.shadow > 0;
     const sc = this.sun.shadow.camera;
-    sc.left = -18;
-    sc.right = 18;
-    sc.top = 12;
-    sc.bottom = -12;
+    sc.left = -20;
+    sc.right = 20;
+    sc.top = 13;
+    sc.bottom = -13;
     sc.near = 1;
-    sc.far = 80;
-    this.sun.shadow.mapSize.set(2048, 2048);
+    sc.far = 90;
+    this.sun.shadow.mapSize.set(this.qual.shadow || 512, this.qual.shadow || 512);
     this.sun.shadow.bias = -0.0006;
     this.sun.shadow.normalBias = 0.03;
     this.sun.shadow.radius = real ? 3 : 2;
@@ -2940,6 +3049,12 @@ export class Renderer3D {
     this.camera.position.set(cx + shx, cy * sy + ELEV + shy, Math.sqrt(Math.max(1, d * d - ELEV * ELEV)));
     this.camera.lookAt(cx + shx, cy * sy + shy, 0);
     this.root.updateMatrixWorld();
+    if (this.rs) {
+      // screen height of the horizon (the camera looks down a little): the sky backdrop lines up with it
+      const pitch = Math.atan2(ELEV, Math.sqrt(Math.max(1, d * d - ELEV * ELEV)));
+      const horizon = 0.5 - (0.5 * Math.tan(pitch)) / Math.tan(THREE.MathUtils.degToRad(FOV / 2));
+      this.rs.update(this, dt, camX, horizon);
+    }
     // follow light, sky objects and background parallax
     if (this.sun) {
       this.sun.target.position.set(cx, cy, 0);
@@ -3039,6 +3154,34 @@ export class Renderer3D {
     } else this.flashMesh.visible = false;
     if (this.composer) this.composer.render(dt);
     else this.renderer.render(this.scene, this.camera);
+    this.autoResolution(dt);
+  }
+
+  /** Lowers the resolution while frames take too long and raises it again when there is room. */
+  autoResolution(dt) {
+    if (!(dt > 0) || dt >= 0.1) return;
+    const p = this.perf;
+    p.ema += (dt - p.ema) * 0.05;
+    if (p.ema > 1 / 48) {
+      p.slow += dt;
+      p.fast = 0;
+    } else if (p.ema < 1 / 57) {
+      p.fast += dt;
+      p.slow = 0;
+    } else {
+      p.slow = 0;
+      p.fast = 0;
+    }
+    if (p.slow > 1.5 && this.dprScale > 0.55) {
+      this.dprScale = Math.max(0.55, this.dprScale * 0.85);
+      p.slow = 0;
+      p.ema = 1 / 55;
+      this.resize();
+    } else if (p.fast > 5 && this.dprScale < 1) {
+      this.dprScale = Math.min(1, this.dprScale * 1.12);
+      p.fast = 0;
+      this.resize();
+    }
   }
 
   destroy() {

@@ -6,8 +6,8 @@ const KEY = 'mikamiau.save.v1';
 export function defaultSettings() {
   return {
     mode: '2d', // 2d | 3d
-    style: 'playful', // playful | realistic
-    quality: 'high', // high | low
+    style: 'realistic', // playful | realistic
+    quality: 'high', // low | medium | high | ultra
     music: 0.6,
     sfx: 0.8,
     shake: true,
@@ -60,6 +60,7 @@ export class SaveStore {
       if (!d || typeof d !== 'object') return base;
       const merged = { ...base, ...d };
       merged.settings = { ...base.settings, ...(d.settings || {}) };
+      if (!['low', 'medium', 'high', 'ultra'].includes(merged.settings.quality)) merged.settings.quality = 'high';
       merged.stats = { ...base.stats, ...(d.stats || {}) };
       merged.levels = d.levels && typeof d.levels === 'object' ? d.levels : {};
       if (!Array.isArray(merged.badgesOwned)) merged.badgesOwned = base.badgesOwned;

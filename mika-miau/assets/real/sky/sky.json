@@ -1,0 +1,45 @@
+{
+ "cave": {
+  "source": "drachenfels_cellar"
+ },
+ "factory": {
+  "anchor": 0.38,
+  "col": 0.66,
+  "fog": "#9c9da1",
+  "horizon": 0.42,
+  "source": "industrial_sunset_puresky",
+  "vfov": 62
+ },
+ "meadow": {
+  "anchor": 0.36,
+  "col": 0.97,
+  "fog": "#878898",
+  "horizon": 0.4,
+  "source": "kloofendal_48d_partly_cloudy_puresky",
+  "vfov": 62
+ },
+ "night": {
+  "anchor": 0.4,
+  "col": 0.7,
+  "fog": "#595764",
+  "horizon": 0.62,
+  "source": "rogland_clear_night",
+  "vfov": 74
+ },
+ "sky": {
+  "anchor": 0.36,
+  "col": 0.99,
+  "fog": "#95b0c9",
+  "horizon": 0.56,
+  "source": "kloppenheim_06_puresky",
+  "vfov": 64
+ },
+ "snow": {
+  "anchor": 0.36,
+  "col": 0.25,
+  "fog": "#8e8983",
+  "horizon": 0.4,
+  "source": "overcast_soil_puresky",
+  "vfov": 62
+ }
+}

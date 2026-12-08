@@ -74,7 +74,7 @@ export class Renderer2D {
 
   resize() {
     const r = this.container.getBoundingClientRect();
-    const dpr = Math.min(window.devicePixelRatio || 1, this.quality === 'high' ? 2 : 1);
+    const dpr = Math.min(window.devicePixelRatio || 1, { low: 1, medium: 1.5, high: 2, ultra: 2.5 }[this.quality] || 2);
     const W = Math.max(64, Math.round(r.width * dpr));
     const H = Math.max(64, Math.round(r.height * dpr));
     this.canvas.width = W;
@@ -321,7 +321,7 @@ export class Renderer2D {
 
   // ------------------------------------------------------------------ ambient particles (screen space)
   initAmbient() {
-    const n = this.quality === 'high' ? 70 : 35;
+    const n = { low: 30, medium: 50, high: 70, ultra: 90 }[this.quality] || 70;
     this.ambient = [];
     for (let i = 0; i < n; i++) this.ambient.push({ x: Math.random(), y: Math.random(), z: 0.3 + Math.random() * 0.9, ph: Math.random() * 10 });
     this.lastCamX = null;

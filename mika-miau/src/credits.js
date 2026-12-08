@@ -32,6 +32,57 @@ const POLYFORK = [
   ['Woven Storage Basket', 'woven-storage-basket-983d80'],
 ];
 
+// Poly Haven assets (CC0): [asset id, name, authors, group]
+const POLYHAVEN = [
+  ["kloofendal_48d_partly_cloudy_puresky", "Kloofendal 48d Partly Cloudy (Pure Sky)", "Greg Zaal, Jarod Guest", "Himmel und Licht (HDRI)"],
+  ["kloppenheim_06_puresky", "Kloppenheim 06 (Pure Sky)", "Greg Zaal, Jarod Guest", "Himmel und Licht (HDRI)"],
+  ["drachenfels_cellar", "Drachenfels Cellar", "Andreas Mischok", "Himmel und Licht (HDRI)"],
+  ["rogland_clear_night", "Rogland Clear Night", "Greg Zaal", "Himmel und Licht (HDRI)"],
+  ["overcast_soil_puresky", "Overcast Soil (Pure Sky)", "Jarod Guest, Sergej Majboroda", "Himmel und Licht (HDRI)"],
+  ["industrial_sunset_puresky", "Industrial Sunset (Pure Sky)", "Jarod Guest, Sergej Majboroda", "Himmel und Licht (HDRI)"],
+  ["forest_ground_04", "Forest Ground 04", "Rob Tuytel, Rico Cilliers", "Bodentexturen"],
+  ["rocky_terrain_02", "Rocky Terrain 02", "Amal Kumar", "Bodentexturen"],
+  ["stone_brick_wall_001", "Stone Brick Wall 001", "Dimitrios Savva, Rico Cilliers", "Bodentexturen"],
+  ["weathered_brown_planks", "Weathered Brown Planks", "Dimitrios Savva, Rico Cilliers", "Bodentexturen"],
+  ["aerial_rocks_02", "Aerial Rocks 02", "Rob Tuytel", "Bodentexturen"],
+  ["mossy_rock", "Mossy Rock", "Rob Tuytel", "Bodentexturen"],
+  ["rock_face_03", "Rock Face 03", "Dario Barresi, Rico Cilliers", "Bodentexturen"],
+  ["rocks_ground_02", "Rocks Ground 02", "Rob Tuytel", "Bodentexturen"],
+  ["brown_mud_leaves_01", "Brown Mud Leaves 01", "Rob Tuytel", "Bodentexturen"],
+  ["leafy_grass", "Leafy Grass", "Charlotte Baglioni", "Bodentexturen"],
+  ["rocks_ground_04", "Rocks Ground 04", "Rob Tuytel", "Bodentexturen"],
+  ["snow_02", "Snow 02", "Rob Tuytel", "Bodentexturen"],
+  ["stone_tiles_02", "Stone Tiles 02", "Charlotte Baglioni", "Bodentexturen"],
+  ["concrete_floor_worn_001", "Concrete Floor Worn 001", "Dimitrios Savva, Rico Cilliers", "Bodentexturen"],
+  ["metal_plate", "Metal Plate", "Rob Tuytel", "Bodentexturen"],
+  ["rusty_metal_02", "Rusty Metal 02", "Rob Tuytel", "Bodentexturen"],
+  ["corrugated_iron", "Corrugated Iron", "Jenelle van Heerden, Dimitrios Savva", "Bodentexturen"],
+  ["island_tree_01", "Island Tree 01", "Rob Tuytel, Rico Cilliers", "Pflanzen (als Bilder vorgerendert)"],
+  ["island_tree_02", "Island Tree 02", "Rob Tuytel, Rico Cilliers", "Pflanzen (als Bilder vorgerendert)"],
+  ["tree_small_02", "Tree Small 02", "Rico Cilliers", "Pflanzen (als Bilder vorgerendert)"],
+  ["fir_tree_01", "Fir Tree 01", "Rob Tuytel, Rico Cilliers", "Pflanzen (als Bilder vorgerendert)"],
+  ["fir_sapling", "Fir Sapling", "Rob Tuytel, Rico Cilliers", "Pflanzen (als Bilder vorgerendert)"],
+  ["shrub_01", "Shrub 01", "Rico Cilliers", "Pflanzen (als Bilder vorgerendert)"],
+  ["shrub_02", "Shrub 02", "Rico Cilliers", "Pflanzen (als Bilder vorgerendert)"],
+  ["shrub_04", "Shrub 04", "Rico Cilliers", "Pflanzen (als Bilder vorgerendert)"],
+  ["fern_02", "Fern 02", "Rob Tuytel, Rico Cilliers", "Pflanzen (als Bilder vorgerendert)"],
+  ["grass_medium_01", "Grass Medium 01", "Rob Tuytel, Rico Cilliers", "Pflanzen (als Bilder vorgerendert)"],
+  ["grass_bermuda_01", "Grass Bermuda 01", "Rico Cilliers", "Pflanzen (als Bilder vorgerendert)"],
+  ["dandelion_01", "Dandelion 01", "Rob Tuytel, Rico Cilliers", "Pflanzen (als Bilder vorgerendert)"],
+  ["celandine_01", "Celandine 01", "Rob Tuytel, Rico Cilliers", "Pflanzen (als Bilder vorgerendert)"],
+  ["flower_gazania", "Flower Gazania", "James Ray Cock, Jenelle van Heerden", "Pflanzen (als Bilder vorgerendert)"],
+  ["dead_tree_trunk_02", "Dead Tree Trunk 02", "Jenelle van Heerden, Rico Cilliers", "Pflanzen (als Bilder vorgerendert)"],
+  ["tree_stump_01", "Tree Stump 01", "Rob Tuytel", "Pflanzen (als Bilder vorgerendert)"],
+  ["Barrel_01", "Barrel_01", "Jorge Camacho", "Modelle"],
+  ["barrel_03", "Barrel 03", "Serhii Khromov", "Modelle"],
+  ["wooden_crate_01", "Wooden Crate 01", "James Ray Cock", "Modelle"],
+  ["street_lamp_01", "Street Lamp 01", "Josh Dean", "Modelle"],
+  ["metal_trash_can", "Metal Trash Can", "GurJas Studios", "Modelle"],
+  ["rock_moss_set_01", "Rock Moss Set 01", "Kless Gyzen", "Modelle"],
+  ["rock_moss_set_02", "Rock Moss Set 02", "Kless Gyzen", "Modelle"],
+  ["namaqualand_boulder_02", "Namaqualand Boulder 02", "Greg Zaal, Rico Cilliers", "Modelle"],
+];
+
 export const MODEL_CREDITS = [
   {
     title: 'Platformer Kit (4.1)',
@@ -62,5 +113,12 @@ export const MODEL_CREDITS = [
     note: slug === 'gold-coin-29afc1'
       ? 'im Spiel skaliert, mit eigenem Material-Stil dargestellt, als Wunder-Münze lila eingefärbt'
       : 'im Spiel skaliert und mit eigenem Material-Stil dargestellt',
+  })),
+  ...POLYHAVEN.map(([id, name, authors, group]) => ({
+    title: name,
+    author: authors,
+    url: `https://polyhaven.com/a/${id}`,
+    license: 'CC0 1.0',
+    note: `Poly Haven, ${group}`,
   })),
 ];

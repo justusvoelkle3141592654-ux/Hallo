@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>impostor</title></head>
+<body style="margin:0;background:#000">
+<script type="module">
+// Renders a plant model from the front with an orthographic camera into three passes:
+// colour (unlit base colour with alpha), normal (view space = quad tangent space) and depth.
+import * as THREE from '../../vendor/three.bundle.min.js';
+const renderer = new THREE.WebGLRenderer({ preserveDrawingBuffer: true, alpha: true, antialias: false });
+renderer.setPixelRatio(1);
+renderer.toneMapping = THREE.NoToneMapping;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+const cache = new Map();
+window.listRoots = async (url, alphas) => {
+  const gltf = await load(url, alphas);
+  return gltf.scene.children.map((c) => c.name);
+};
+// Poly Haven keeps cut-out masks in separate files (<material>_alpha_1k.jpg next to the textures).
+async function load(url, alphas = []) {
+  if (cache.has(url)) return cache.get(url);
+  cache.clear();
+  const gltf = await new THREE.GLTFLoader().loadAsync(url);
+  const dir = url.slice(0, url.lastIndexOf('/') + 1);
+  const tl = new THREE.TextureLoader();
+  for (const file of alphas) {
+    const matName = file.replace(/_alpha_1k\.jpg$/, '');
+    const tex = await tl.loadAsync(dir + 'textures/' + file);
+    tex.flipY = false;
+    tex.colorSpace = THREE.NoColorSpace;
+    gltf.scene.traverse((n) => {
+      if (!n.isMesh) return;
+      for (const m of Array.isArray(n.material) ? n.material : [n.material]) {
+        if (m.name !== matName) continue;
+        const t = tex.clone();
+        if (m.map) { t.offset.copy(m.map.offset); t.repeat.copy(m.map.repeat); t.rotation = m.map.rotation; t.wrapS = m.map.wrapS; t.wrapT = m.map.wrapT; }
+        m.alphaMap = t;
+        m.alphaTest = 0.5;
+      }
+    });
+  }
+  cache.set(url, gltf);
+  return gltf;
+}
+window.renderImpostor = async (url, maxPx, nodeName) => {
+  const gltf = await load(url);
+  for (const c of gltf.scene.children) c.visible = !nodeName || c.name === nodeName;
+  const root = nodeName ? gltf.scene.getObjectByName(nodeName) : gltf.scene;
+  gltf.scene.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(root);
+  const size = box.getSize(new THREE.Vector3());
+  const m = Math.max(size.x, size.y) * 0.01;
+  const cam = new THREE.OrthographicCamera(box.min.x - m, box.max.x + m, box.max.y + m, box.min.y - m, 0.01, size.z + 20);
+  cam.position.set(0, 0, box.max.z + 5);
+  cam.updateMatrixWorld(true);
+  const wM = size.x + 2 * m, hM = size.y + 2 * m;
+  const scale = maxPx / Math.max(wM, hM);
+  const W = Math.max(8, Math.round(wM * scale)), H = Math.max(8, Math.round(hM * scale));
+  renderer.setSize(W, H, false);
+  const scene = new THREE.Scene();
+  scene.add(gltf.scene);
+  const meshes = [];
+  root.traverse((n) => { if (n.isMesh) meshes.push([n, n.userData.srcMat || (n.userData.srcMat = n.material)]); });
+  const alphaOf = (src) => (src.alphaTest > 0 || src.transparent || src.alphaMap ? Math.max(src.alphaTest || 0, 0.5) : 0);
+  const pass = (make) => {
+    for (const [n, src] of meshes) n.material = make(src);
+    renderer.setClearColor(0x000000, 0);
+    renderer.render(scene, cam);
+    return renderer.domElement.toDataURL('image/png');
+  };
+  const color = pass((s) => new THREE.MeshBasicMaterial({ map: s.map, color: s.color, alphaMap: s.alphaMap, alphaTest: alphaOf(s), side: THREE.DoubleSide, vertexColors: s.vertexColors }));
+  const normal = pass((s) => {
+    const mat = new THREE.MeshNormalMaterial({ normalMap: s.normalMap, normalScale: s.normalScale, side: THREE.DoubleSide });
+    const cut = alphaOf(s) && (s.map || s.alphaMap);
+    if (cut) {
+      mat.defines = { USE_UV: '' };
+      mat.onBeforeCompile = (sh) => {
+        sh.uniforms.alphaSrc = { value: s.alphaMap || s.map };
+        sh.fragmentShader = 'uniform sampler2D alphaSrc;\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>',
+          `#include <clipping_planes_fragment>\n if (texture2D(alphaSrc, vUv).${s.alphaMap ? 'g' : 'a'} < 0.5) discard;`);
+      };
+    }
+    return mat;
+  });
+  const depth = pass((s) => new THREE.MeshDepthMaterial({ map: s.map, alphaMap: s.alphaMap, alphaTest: alphaOf(s), side: THREE.DoubleSide }));
+  for (const [n, src] of meshes) n.material = src;
+  return { color, normal, depth, W, H, metersPerPx: wM / W, minX: box.min.x - m, minY: box.min.y - m, depthM: size.z + 20 };
+};
+window.ready = true;
+</script>
+</body></html>

@@ -65,6 +65,9 @@ class Game {
         const mod = await import('./render3d.js');
         r = new mod.Renderer3D(this.view, opts);
         if (r.init) await r.init((k) => this.ui.loading(true, `3D-Welt wird geladen … ${Math.round(k * 100)} %`));
+        // realistic look of the world on screen (or the title world)
+        const theme = this.world ? this.world.theme : LEVELS[0].theme;
+        if (r.prepare) await r.prepare(theme, (k) => this.ui.loading(true, `Landschaft wird geladen … ${Math.round(k * 100)} %`));
       } catch (err) {
         console.warn('3D-Ansicht nicht verfügbar:', err);
         if (r) {
@@ -200,6 +203,7 @@ class Game {
     this.save.save();
     this.session = s;
     this.levelDef = def;
+    await this.prepareTheme(def.theme);
     this.buildLevel();
     this.mode = 'play';
     this.paused = false;
@@ -210,6 +214,15 @@ class Game {
     this.busy = false;
     this.ui.banner(def.name, 'Level ' + def.id);
     this.audio.jingle('start', THEMES[def.theme].music);
+  }
+
+  /** Loads the realistic textures, plants and sky of a world theme (3D only) before its level starts. */
+  async prepareTheme(theme) {
+    const r = this.renderer;
+    if (!r || !r.prepare || (r.prepared && r.prepared(theme))) return;
+    this.ui.loading(true, 'Landschaft wird geladen …');
+    await r.prepare(theme, (k) => this.ui.loading(true, `Landschaft wird geladen … ${Math.round(k * 100)} %`));
+    this.ui.loading(false);
   }
 
   buildLevel() {
