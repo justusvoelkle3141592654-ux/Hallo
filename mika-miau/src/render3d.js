@@ -95,6 +95,12 @@ let assetPromise = null;
 function loadAssets(onProgress) {
   if (assetPromise) return assetPromise;
   const loader = new THREE.GLTFLoader();
+  // Decode embedded textures through <img> elements (as three.js does on Safari) instead of
+  // fetch(blob:), which pages with a strict content security policy may refuse.
+  loader.register((parser) => {
+    parser.textureLoader = new THREE.TextureLoader(parser.options.manager);
+    return { name: 'mika_image_textures' };
+  });
   const keys = Object.keys(FILES);
   let done = 0;
   assetPromise = Promise.all(

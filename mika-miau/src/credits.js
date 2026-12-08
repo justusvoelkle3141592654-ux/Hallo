@@ -59,5 +59,8 @@ export const MODEL_CREDITS = [
     author: 'Polyfork',
     url: `https://polyfork.dev/asset/${slug}`,
     license: 'CC BY 4.0',
+    note: slug === 'gold-coin-29afc1'
+      ? 'im Spiel skaliert, mit eigenem Material-Stil dargestellt, als Wunder-Münze lila eingefärbt'
+      : 'im Spiel skaliert und mit eigenem Material-Stil dargestellt',
   })),
 ];
