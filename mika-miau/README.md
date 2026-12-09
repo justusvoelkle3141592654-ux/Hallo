@@ -28,10 +28,19 @@ gespeichert (localStorage).
 - Pro Level drei Pfotenmünzen und zwei Mondsteine
 - Sieben Abzeichen, zwei davon von Anfang an, die übrigen im Laden
 - Darstellung 2D oder 3D, Stil „Verspielt“ oder „Realistisch“, Grafikqualität
-  „Hoch“ oder „Schnell“
+  „Niedrig“, „Mittel“, „Hoch“ oder „Ultra“
+- Die 3D-Modelle (Katzen, Gegner, Gegenstände, Pflanzen) stammen aus dem
+  Internet und sind frei lizenziert, siehe [CREDITS.md](CREDITS.md)
 - Steuerung mit Tastatur, Gamepad oder Touch
+- Bis zu vier Spieler an einem Computer: Jede Katze bekommt eigene, frei
+  wählbare Tasten (Vorlagen WASD, Pfeiltasten, OKLÖ, IJKL, Ziffernblock) oder
+  ein eigenes Gamepad. Einstellbar unter „Spieler & Tasten“.
 
 ## Steuerung
+
+Standardtasten für eine Person. Im Mehrspieler-Modus gelten die Tasten, die
+unter „Spieler & Tasten“ für jede Katze eingestellt sind; die Leertaste ist dort
+nicht fest belegt.
 
 | Taste | Aktion |
 | --- | --- |

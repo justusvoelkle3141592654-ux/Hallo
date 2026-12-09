@@ -9,7 +9,8 @@ erstellt. Die Musik wird live im Browser erzeugt.
 
 - Platformer Kit (4.1): Bauteile, Pflanzen, Bäume, Münzen, Federn, Fahnen und
   weitere Teile in `assets/models/kenney-platformer/`
-- Cube Pets (1.0): Würfel-Tiere in `assets/models/kenney-cube-pets/`
+- Cube Pets (1.0): Würfel-Tiere (Hund, Fisch, Vogel, Küken) in
+  `assets/models/kenney-cube-pets/`
 
 Die Lizenztexte liegen jeweils als `License.txt` im Ordner. Die Textur wurde in
 die GLB-Dateien eingebettet (`tools/embed_textures.py`), im Spiel werden einige
@@ -18,19 +19,18 @@ Modelle eingefärbt und skaliert.
 ### Quaternius, CC0 1.0
 
 - Animated Animales Low Poly (Animal Pack Vol.2),
-  https://opengameart.org/content/animated-animales-low-poly: Katze und Hund in
+  https://opengameart.org/content/animated-animales-low-poly: Hund in
   `assets/models/quaternius/`. Für das Spiel von FBX nach GLB umgewandelt, die
   Farben werden im Spiel gesetzt.
 
 ### Polyfork, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
 
 Alle Modelle in `assets/models/polyfork/`. Im Spiel werden sie skaliert und mit
-eigenem Material-Stil dargestellt, die Goldmünze wird als Wunder-Münze lila
-eingefärbt.
+eigenem Material-Stil dargestellt, die Goldmünze wird als Wunder-Münze lila und
+als große Münze rosa eingefärbt.
 
 - Apple Tree by Polyfork, https://polyfork.dev/asset/apple-tree-ef0ba0
 - Backyard Doghouse by Polyfork, https://polyfork.dev/asset/backyard-doghouse-50a492
-- Backyard Trampoline by Polyfork, https://polyfork.dev/asset/backyard-trampoline-2779ec
 - Berry Bush by Polyfork, https://polyfork.dev/asset/berry-bush-ee4812
 - Birdhouse Post by Polyfork, https://polyfork.dev/asset/birdhouse-post-66d6c1
 - Cardboard Delivery Box by Polyfork, https://polyfork.dev/asset/cardboard-delivery-box-59cc68
@@ -42,7 +42,6 @@ eingefärbt.
 - Gold Coin by Polyfork, https://polyfork.dev/asset/gold-coin-29afc1
 - Hot Air Balloon by Polyfork, https://polyfork.dev/asset/hot-air-balloon-a2a511
 - Jack-o'-Lantern by Polyfork, https://polyfork.dev/asset/jack-o-lantern-0b1ddb
-- Maple Tree by Polyfork, https://polyfork.dev/asset/maple-tree-65fa12
 - Milk Churn by Polyfork, https://polyfork.dev/asset/milk-churn-895735
 - Mushroom by Polyfork, https://polyfork.dev/asset/mushroom-679e55
 - Mushroom Cluster by Polyfork, https://polyfork.dev/asset/mushroom-cluster-18dc1d
@@ -56,6 +55,38 @@ eingefärbt.
 - Wildflower by Polyfork, https://polyfork.dev/asset/wildflower-68d3a1
 - Wooden Fence Section by Polyfork, https://polyfork.dev/asset/wooden-fence-section-d72055
 - Woven Storage Basket by Polyfork, https://polyfork.dev/asset/woven-storage-basket-983d80
+
+### Sketchfab-Modelle über Objaverse, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+
+Alle Modelle in `assets/models/objaverse/`. Heruntergeladen aus der
+Objaverse-Sammlung des Allen Institute for AI
+(https://huggingface.co/datasets/allenai/objaverse), die Sketchfab-Modelle mit
+ihrer jeweiligen Lizenz enthält. Verwendet wurden nur Modelle unter CC BY 4.0.
+Alle wurden mit gltf-transform verkleinert (weniger Dreiecke, WebP-Texturen) und
+werden im Spiel skaliert.
+
+- Somali Cat Animated ver 1.2 by DreamNoms, https://sketchfab.com/3d-models/e185c3fd92b64c32b4515a32b29252fc
+  (realistische Katze; Bodenplatte entfernt, Fellfarbe im Spiel geändert)
+- Imbir by the Show Orange, https://sketchfab.com/3d-models/fd8c43249c5c41cf8f19e5bb674223c9
+  (verspielte Katze; Fell und Kapuze im Spiel umgefärbt)
+- Cucumber (Game Ready / 2K PBR) by Meerschaum Digital, https://sketchfab.com/3d-models/389e61e3fd1e4eacad0000f2e7c31f83
+  (Gurken-Gegner; im Spiel dicker skaliert)
+- Roomba by Macwithav, https://sketchfab.com/3d-models/94800ce82fe440d3868d53dd908a8836
+  (Saugroboter-Gegner)
+- Vacuum Cleaner by Rescue3D Assets, https://sketchfab.com/3d-models/ff52b849a1c84e7d89a9319977a6cdbc
+  (Staubsauger-Endgegner)
+- Low Poly Hedgehog by trashart, https://sketchfab.com/3d-models/ccfa9628f4304e988cce6cb4b3470775
+  (Igel-Gegner)
+- Spray Bottle by Yanez Designs, https://sketchfab.com/3d-models/1611833f3eaa41bbba2b6944269429ab
+  (Sprühflaschen-Gegner)
+- Low-poly beanie by Iggy3D, https://sketchfab.com/3d-models/f1d328dc5d49429e8b381ca3c38a25c4
+  (Mütze der Wollknäuel-Form; im Spiel rosa umgefärbt)
+- Ball Of Yarn by Mikko Haapoja, https://sketchfab.com/3d-models/28cf446dd629404c920df2ba64e22dde
+  (Wollknäuel)
+- Cat Scratching Post by Nick Broad, https://sketchfab.com/3d-models/b635eeea2cdd4d22899dc6d3381c3f59
+  (Kratzbaum am Ziel)
+- Stylized basil pot plant by sauti, https://sketchfab.com/3d-models/ecc5bdf2230946f2a92cf5be4cf3a34c
+  (Zauberminze; eine der zwei Pflanzen entfernt)
 
 ### Poly Haven (https://polyhaven.com), CC0 1.0
 

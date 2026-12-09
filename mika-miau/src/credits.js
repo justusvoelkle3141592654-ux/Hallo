@@ -4,7 +4,6 @@
 const POLYFORK = [
   ['Apple Tree', 'apple-tree-ef0ba0'],
   ['Backyard Doghouse', 'backyard-doghouse-50a492'],
-  ['Backyard Trampoline', 'backyard-trampoline-2779ec'],
   ['Berry Bush', 'berry-bush-ee4812'],
   ['Birdhouse Post', 'birdhouse-post-66d6c1'],
   ['Cardboard Delivery Box', 'cardboard-delivery-box-59cc68'],
@@ -16,7 +15,6 @@ const POLYFORK = [
   ['Gold Coin', 'gold-coin-29afc1'],
   ['Hot Air Balloon', 'hot-air-balloon-a2a511'],
   ["Jack-o'-Lantern", 'jack-o-lantern-0b1ddb'],
-  ['Maple Tree', 'maple-tree-65fa12'],
   ['Milk Churn', 'milk-churn-895735'],
   ['Mushroom', 'mushroom-679e55'],
   ['Mushroom Cluster', 'mushroom-cluster-18dc1d'],
@@ -83,6 +81,22 @@ const POLYHAVEN = [
   ["namaqualand_boulder_02", "Namaqualand Boulder 02", "Greg Zaal, Rico Cilliers", "Modelle"],
 ];
 
+// Sketchfab models under CC BY 4.0, downloaded from the Objaverse collection (Allen Institute for AI):
+// [title on Sketchfab, author, Sketchfab model id, use in the game and changes]
+const OBJAVERSE = [
+  ['Somali Cat Animated ver 1.2', 'DreamNoms', 'e185c3fd92b64c32b4515a32b29252fc', 'realistische Katze; Bodenplatte entfernt, Fellfarbe im Spiel geändert'],
+  ['Imbir', 'the Show Orange', 'fd8c43249c5c41cf8f19e5bb674223c9', 'verspielte Katze; Fell und Kapuze im Spiel umgefärbt'],
+  ['Cucumber (Game Ready / 2K PBR)', 'Meerschaum Digital', '389e61e3fd1e4eacad0000f2e7c31f83', 'Gurken-Gegner; im Spiel dicker skaliert'],
+  ['Roomba', 'Macwithav', '94800ce82fe440d3868d53dd908a8836', 'Saugroboter-Gegner'],
+  ['Vacuum Cleaner', 'Rescue3D Assets', 'ff52b849a1c84e7d89a9319977a6cdbc', 'Staubsauger-Endgegner'],
+  ['Low Poly Hedgehog', 'trashart', 'ccfa9628f4304e988cce6cb4b3470775', 'Igel-Gegner'],
+  ['Spray Bottle', 'Yanez Designs', '1611833f3eaa41bbba2b6944269429ab', 'Sprühflaschen-Gegner'],
+  ['Low-poly beanie', 'Iggy3D', 'f1d328dc5d49429e8b381ca3c38a25c4', 'Mütze der Wollknäuel-Form; im Spiel rosa umgefärbt'],
+  ['Ball Of Yarn', 'Mikko Haapoja', '28cf446dd629404c920df2ba64e22dde', 'Wollknäuel; mit weniger Dreiecken'],
+  ['Cat Scratching Post', 'Nick Broad', 'b635eeea2cdd4d22899dc6d3381c3f59', 'Kratzbaum am Ziel'],
+  ['Stylized basil pot plant', 'sauti', 'ecc5bdf2230946f2a92cf5be4cf3a34c', 'Zauberminze; eine der zwei Pflanzen entfernt'],
+];
+
 export const MODEL_CREDITS = [
   {
     title: 'Platformer Kit (4.1)',
@@ -96,14 +110,21 @@ export const MODEL_CREDITS = [
     author: 'Kenney',
     url: 'https://www.kenney.nl',
     license: 'CC0 1.0',
-    note: 'Würfel-Tiere (Katze, Hund, Fisch, Vogel, Küken)',
+    note: 'Würfel-Tiere (Hund, Fisch, Vogel, Küken)',
   },
+  ...OBJAVERSE.map(([title, author, uid, note]) => ({
+    title,
+    author,
+    url: `https://sketchfab.com/3d-models/${uid}`,
+    license: 'CC BY 4.0',
+    note: `${note}; über Objaverse, mit gltf-transform verkleinert`,
+  })),
   {
     title: 'Animated Animales Low Poly (Animal Pack Vol.2)',
     author: 'Quaternius',
     url: 'https://opengameart.org/content/animated-animales-low-poly',
     license: 'CC0 1.0',
-    note: 'Katze und Hund; für das Spiel von FBX nach GLB umgewandelt, Farben werden im Spiel gesetzt',
+    note: 'Hund; für das Spiel von FBX nach GLB umgewandelt, Farben werden im Spiel gesetzt',
   },
   ...POLYFORK.map(([name, slug]) => ({
     title: name,
@@ -111,7 +132,7 @@ export const MODEL_CREDITS = [
     url: `https://polyfork.dev/asset/${slug}`,
     license: 'CC BY 4.0',
     note: slug === 'gold-coin-29afc1'
-      ? 'im Spiel skaliert, mit eigenem Material-Stil dargestellt, als Wunder-Münze lila eingefärbt'
+      ? 'im Spiel skaliert, mit eigenem Material-Stil dargestellt, als Wunder-Münze lila und als große Münze rosa eingefärbt'
       : 'im Spiel skaliert und mit eigenem Material-Stil dargestellt',
   })),
   ...POLYHAVEN.map(([id, name, authors, group]) => ({

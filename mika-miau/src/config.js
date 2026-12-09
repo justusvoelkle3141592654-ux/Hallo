@@ -258,20 +258,20 @@ export const CAT_COLORS = {
 // Local multiplayer: up to four cats share one screen. Player 1 is Mika.
 export const MAX_PLAYERS = 4;
 export const PLAYER_LOOKS = [
-  { name: 'Mika', color: 'grau', tag: '#3d9bff', pal: CAT_COLORS, toy: null, real: { Grey: '#8f939f', White: '#f4f1ec', Pink: '#f0a3b6' } },
+  { name: 'Mika', color: 'grau', tag: '#3d9bff', pal: CAT_COLORS, toy: null, fur3d: '#a4a6b0' },
   {
     name: 'Rudi', color: 'rot getigert', tag: '#ff5a48',
     pal: { ...CAT_COLORS, fur: '#e39a4f', furDark: '#c3742f', furLight: '#f4c184', stripe: '#b8632a', white: '#fbf2e4', eye: '#86c55a' },
-    toy: '#ffb36b', real: { Grey: '#d98a3d', White: '#f8eee0', Pink: '#f0a3b6' },
+    toy: '#ffb36b', fur3d: null,
   },
   {
     name: 'Luna', color: 'schwarz', tag: '#3cc85a',
     pal: { ...CAT_COLORS, fur: '#3e3c44', furDark: '#2a282f', furLight: '#5c5965', stripe: '#2f2d34', white: '#f4f1ec', eye: '#f2c94c' },
-    toy: '#5a5866', real: { Grey: '#34323a', White: '#f2efe9', Pink: '#e892a8' },
+    toy: '#5a5866', fur3d: '#3d3b44',
   },
   {
     name: 'Flocke', color: 'cremeweiß', tag: '#ffc21e',
     pal: { ...CAT_COLORS, fur: '#efe3cb', furDark: '#d8c6a4', furLight: '#fbf5e8', stripe: '#dcc39c', white: '#ffffff', eye: '#5aa8e6' },
-    toy: '#fff3dc', real: { Grey: '#eadcc0', White: '#ffffff', Pink: '#f3a6b8' },
+    toy: '#fff3dc', fur3d: '#f0e4cc',
   },
 ];

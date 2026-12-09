@@ -15,12 +15,12 @@ function modelUrl(file) {
   return (map && map[file]) || MODEL_DIR + file;
 }
 const FILES = {
-  catToy: 'kenney-cube-pets/animal-cat.glb',
+  catToy: 'objaverse/cat-imbir.glb',
   dogToy: 'kenney-cube-pets/animal-dog.glb',
   fishToy: 'kenney-cube-pets/animal-fish.glb',
   parrotToy: 'kenney-cube-pets/animal-parrot.glb',
   chickToy: 'kenney-cube-pets/animal-chick.glb',
-  catReal: 'quaternius/cat.glb',
+  catReal: 'objaverse/cat-somali.glb',
   dogReal: 'quaternius/dog.glb',
   coinToy: 'kenney-platformer/coin-gold.glb',
   coinReal: 'polyfork/gold-coin-29afc1.glb',
@@ -53,7 +53,6 @@ const FILES = {
   appleTree: 'polyfork/apple-tree-ef0ba0.glb',
   plumTree: 'polyfork/plum-tree-565179.glb',
   cherryTree: 'polyfork/cherry-blossom-tree-3f7ab7.glb',
-  mapleTree: 'polyfork/maple-tree-65fa12.glb',
   pineReal: 'polyfork/pine-tree-3ea075.glb',
   roundBush: 'polyfork/round-bush-cd2ac0.glb',
   berryBush: 'polyfork/berry-bush-ee4812.glb',
@@ -72,7 +71,6 @@ const FILES = {
   balloon: 'polyfork/hot-air-balloon-a2a511.glb',
   basket: 'polyfork/woven-storage-basket-983d80.glb',
   cushion: 'polyfork/cushion-121479.glb',
-  trampoline: 'polyfork/backyard-trampoline-2779ec.glb',
   // Poly Haven (CC0), reduced with gltf-transform: used by the realistic look
   phBarrel: 'polyhaven/Barrel_01.glb',
   phBarrel3: 'polyhaven/barrel_03.glb',
@@ -82,6 +80,17 @@ const FILES = {
   phRocks1: 'polyhaven/rock_moss_set_01.glb',
   phRocks2: 'polyhaven/rock_moss_set_02.glb',
   phBoulder: 'polyhaven/namaqualand_boulder_02.glb',
+  // Sketchfab models under CC BY 4.0 from the Objaverse collection (authors in CREDITS.md),
+  // reduced with gltf-transform
+  cucumber: 'objaverse/cucumber.glb',
+  roomba: 'objaverse/roomba.glb',
+  vacuumBig: 'objaverse/vacuum.glb',
+  hedgehog: 'objaverse/hedgehog.glb',
+  sprayBottle: 'objaverse/spray-bottle.glb',
+  beanie: 'objaverse/beanie.glb',
+  yarnBall: 'objaverse/yarn-ball.glb',
+  scratchPost: 'objaverse/scratching-post.glb',
+  basil: 'objaverse/basil.glb',
 };
 
 // Graphics presets: pixel ratio limit, shadow map size (0 = off), bloom, plant density,
@@ -199,19 +208,6 @@ function glowCanvas(inner = 'rgba(255,255,255,1)', outer = 'rgba(255,255,255,0)'
   return c;
 }
 
-function stripeCanvas(a, b, n = 8, vertical = false) {
-  const c = makeCanvas(64, 64);
-  const ctx = c.getContext('2d');
-  ctx.fillStyle = a;
-  ctx.fillRect(0, 0, 64, 64);
-  ctx.fillStyle = b;
-  for (let i = 0; i < n; i += 2) {
-    if (vertical) ctx.fillRect((i * 64) / n, 0, 64 / n, 64);
-    else ctx.fillRect(0, (i * 64) / n, 64, 64 / n);
-  }
-  return c;
-}
-
 function speckleCanvas(base, dark, light, seed, size = 128) {
   const c = makeCanvas(size, size);
   const ctx = c.getContext('2d');
@@ -272,36 +268,6 @@ function hazardCanvas() {
     ctx.closePath();
     ctx.fill();
   }
-  return c;
-}
-
-/** Face of the big paw coin: pink disc with a white paw print. */
-function pawCoinCanvas() {
-  const S = 256;
-  const c = makeCanvas(S, S);
-  const ctx = c.getContext('2d');
-  const g = ctx.createRadialGradient(S * 0.4, S * 0.35, S * 0.05, S / 2, S / 2, S / 2);
-  g.addColorStop(0, '#ffd1ea');
-  g.addColorStop(0.55, '#ff7fbf');
-  g.addColorStop(1, '#c93f86');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, S, S);
-  ctx.strokeStyle = 'rgba(255,255,255,0.75)';
-  ctx.lineWidth = S * 0.04;
-  ctx.beginPath();
-  ctx.arc(S / 2, S / 2, S * 0.4, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.fillStyle = '#ffffff';
-  const pad = (x, y, rx, ry, rot = 0) => {
-    ctx.beginPath();
-    ctx.ellipse(S * x, S * y, S * rx, S * ry, rot, 0, Math.PI * 2);
-    ctx.fill();
-  };
-  pad(0.5, 0.6, 0.15, 0.12);
-  pad(0.33, 0.43, 0.055, 0.075, -0.3);
-  pad(0.43, 0.35, 0.055, 0.075, -0.1);
-  pad(0.57, 0.35, 0.055, 0.075, 0.1);
-  pad(0.67, 0.43, 0.055, 0.075, 0.3);
   return c;
 }
 
@@ -403,6 +369,52 @@ function disposeObject(obj) {
     if (n.isSkinnedMesh && n.skeleton) n.skeleton.dispose();
     if ((n.isMesh || n.isPoints) && n.geometry && n.geometry.userData.own) n.geometry.dispose();
   });
+}
+
+/** Colour of the yarn power-up look (beanie, hood), close to the yarn ball model. */
+const YARN_COLOR = '#e04a86';
+
+/**
+ * Recolour a texture: keep its light and dark strokes, replace its hue with one colour.
+ * re: a colour, or { color, mean, amount }. mean is the texture's mean brightness (linear), mapped to the
+ * target colour; amount (0..1) blends between the original texture and the recoloured one and can be
+ * changed at any time through material.userData.recolor.amount (no shader rebuild).
+ */
+function recolorMaterial(m, re) {
+  const o = typeof re === 'object' ? re : { color: re };
+  m.userData.recolor = { color: new THREE.Color(o.color), mean: o.mean ?? 0.116, amount: o.amount ?? 1 };
+  m.onBeforeCompile = recolorCompile;
+  m.customProgramCacheKey = recolorCacheKey;
+}
+
+function recolorCompile(shader) {
+  const r = this.userData.recolor;
+  shader.uniforms.uRecolor = { value: r.color };
+  shader.uniforms.uRecolorAmt = {
+    get value() {
+      return r.amount;
+    },
+  };
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <common>', '#include <common>\nuniform vec3 uRecolor;\nuniform float uRecolorAmt;')
+    .replace(
+      '#include <map_fragment>',
+      `#include <map_fragment>
+	float reL = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+	diffuseColor.rgb = mix(diffuseColor.rgb, uRecolor * min(pow(reL / ${r.mean.toFixed(4)}, 0.75), 2.2), uRecolorAmt);`,
+    );
+}
+
+function recolorCacheKey() {
+  return 'mika-recolor-' + this.userData.recolor.mean.toFixed(4);
+}
+
+/** Clone a material and keep a shader patch (recolouring) that clone() would drop. */
+function cloneMaterial(m) {
+  const c = m.clone();
+  const r = m.userData.recolor;
+  if (r) recolorMaterial(c, { color: r.color, mean: r.mean, amount: r.amount });
+  return c;
 }
 
 /** Collects quads into one BufferGeometry (world space UVs or per face UVs). */
@@ -705,8 +717,8 @@ export class Renderer3D {
   }
 
   /** Convert a loaded model material to the current style (cached per source material). */
-  styleMaterial(src, colorOverride) {
-    const key = 'gltf:' + src.uuid + ':' + (colorOverride || '');
+  styleMaterial(src, colorOverride, recolor) {
+    const key = 'gltf:' + src.uuid + ':' + (colorOverride || '') + ':' + (recolor ? JSON.stringify(recolor) : '');
     let m = this.matCache.get(key);
     if (m) return m;
     const color = colorOverride ? new THREE.Color(colorOverride) : src.color ? src.color.clone() : new THREE.Color('#ffffff');
@@ -716,10 +728,17 @@ export class Renderer3D {
     } else if (this.real) {
       m = src.clone();
       if (colorOverride) m.color = color;
+      // some models glow with their own colour texture to look unlit: light them like the rest
+      if (m.emissiveMap && m.emissiveMap === m.map) {
+        m.emissiveMap = null;
+        m.emissive.set('#000000');
+      }
+      if (recolor) recolorMaterial(m, recolor);
       if (m.roughness !== undefined) m.roughness = Math.max(0.45, m.roughness);
       m.envMapIntensity = 0.9;
     } else {
       m = new THREE.MeshToonMaterial({
+        name: src.name,
         color,
         map: src.map || null,
         gradientMap: this.toonRamp,
@@ -728,10 +747,11 @@ export class Renderer3D {
         side: src.side,
         vertexColors: src.vertexColors,
       });
-      if (src.emissive) {
+      if (src.emissive && !(src.emissiveMap && src.emissiveMap === src.map)) {
         m.emissive = src.emissive.clone();
         m.emissiveMap = src.emissiveMap || null;
       }
+      if (recolor) recolorMaterial(m, recolor);
     }
     this.matCache.set(key, m);
     return m;
@@ -739,7 +759,8 @@ export class Renderer3D {
 
   // ---------------------------------------------------------------- prefabs (normalised model templates)
   /**
-   * Template of a loaded model. o: { h | w | l (target height, max width, x length), center, colors{name:color}, tint, shadow }
+   * Template of a loaded model. o: { h | w | l (target height, max width, x length), center, colors{name:color}, tint,
+   * recolor{name:color|{color,mean,amount}} (keep the texture's strokes, change its colour), rot [x,y,z] (turn before measuring), shadow }
    * The template's origin is the bottom centre (or the centre with o.center).
    */
   prefab(key, o = {}) {
@@ -762,13 +783,15 @@ export class Renderer3D {
       if (!n.isMesh) return;
       const conv = (m) => {
         const named = o.colors && m.name && o.colors[m.name];
-        return this.styleMaterial(m, named || o.tint);
+        const re = o.recolor && m.name && o.recolor[m.name];
+        return this.styleMaterial(m, named || o.tint, re);
       };
       n.material = Array.isArray(n.material) ? n.material.map(conv) : conv(n.material);
       n.castShadow = o.shadow !== false;
       n.receiveShadow = true;
       if (n.isSkinnedMesh) n.frustumCulled = false;
     });
+    if (o.rot) inner.rotation.set(o.rot[0], o.rot[1], o.rot[2]);
     inner.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(inner);
     const size = box.getSize(new THREE.Vector3());
@@ -808,8 +831,8 @@ export class Renderer3D {
     const list = [];
     obj.traverse((n) => {
       if (!n.isMesh) return;
-      if (Array.isArray(n.material)) n.material = n.material.map((m) => m.clone());
-      else n.material = n.material.clone();
+      if (Array.isArray(n.material)) n.material = n.material.map(cloneMaterial);
+      else n.material = cloneMaterial(n.material);
       (Array.isArray(n.material) ? n.material : [n.material]).forEach((m) => {
         list.push(m);
         this.trackLevel(m);
@@ -1941,17 +1964,24 @@ export class Renderer3D {
   coinView(e, big) {
     let obj;
     if (big) {
-      // big paw coin: pink disc with a paw on both faces, see-through once collected
+      // big coin: the coin model in pink, see-through once collected
       obj = new THREE.Group();
       const ghost = !!e.collected;
-      const face = this.mat('#ffffff', { map: this.tex('pawcoin', pawCoinCanvas), rough: 0.35, metal: 0.3, emissive: '#ff4fa0', ei: 0.12, transparent: ghost, opacity: ghost ? 0.35 : 1 });
-      const rim = this.mat('#e0559a', { rough: 0.3, metal: 0.6, transparent: ghost, opacity: ghost ? 0.35 : 1 });
-      const geo = new THREE.CylinderGeometry(0.56, 0.56, 0.14, 40);
-      geo.rotateX(Math.PI / 2);
-      geo.rotateZ(Math.PI / 2);
-      geo.userData.own = true;
-      const coin = new THREE.Mesh(geo, [rim, face, face]);
-      coin.castShadow = !ghost;
+      const coin = this.instance(this.real ? 'coinReal' : 'coinToy', { w: 1.12, center: true, tint: '#ff86c4' });
+      for (const m of this.ownMaterials(coin)) {
+        if (m.emissive) {
+          m.emissive.set('#ff4fa0');
+          m.emissiveIntensity = 0.18;
+        }
+        if (ghost) {
+          m.transparent = true;
+          m.opacity = 0.35;
+          m.depthWrite = false;
+        }
+      }
+      coin.traverse((n) => {
+        if (n.isMesh) n.castShadow = !ghost;
+      });
       obj.add(coin);
       const glow = this.glowSprite('#ff9fd0', 2.2);
       glow.material.opacity = ghost ? 0.15 : 0.45;
@@ -2048,53 +2078,9 @@ export class Renderer3D {
     };
   }
 
-  /** Dandelion seed head on a stem: a fluffy white ball made of a soft core and many seeds. */
+  /** Dandelion seed head on its stem (Polyfork model). */
   dandelionPuff(withLeaves) {
-    const g = new THREE.Group();
-    const green = this.mat('#4f9a3a', { rough: 0.8 });
-    const stemH = 0.62;
-    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.032, stemH, 6), green);
-    stem.geometry.userData.own = true;
-    stem.position.y = stemH / 2;
-    stem.castShadow = true;
-    g.add(stem);
-    const head = new THREE.Group();
-    const R = 0.27;
-    head.position.y = stemH + R * 0.75;
-    const core = new THREE.Mesh(new THREE.SphereGeometry(R * 0.32, 10, 8), this.mat('#c9b37a', { rough: 0.9 }));
-    core.geometry.userData.own = true;
-    head.add(core);
-    const fluff = new THREE.Mesh(new THREE.SphereGeometry(R, 20, 14), this.mat('#ffffff', { rough: 1, emissive: '#ffffff', ei: 0.25, transparent: true, opacity: this.real ? 0.5 : 0.75 }));
-    fluff.geometry.userData.own = true;
-    head.add(fluff);
-    const seedGeo = new THREE.SphereGeometry(0.032, 6, 4);
-    seedGeo.userData.own = true;
-    const n = 48;
-    const seeds = new THREE.InstancedMesh(seedGeo, this.mat('#ffffff', { rough: 1, emissive: '#ffffff', ei: 0.35 }), n);
-    const m4 = new THREE.Matrix4();
-    for (let i = 0; i < n; i++) {
-      // even spread on a sphere (golden angle)
-      const yv = 1 - (2 * (i + 0.5)) / n;
-      const r = Math.sqrt(1 - yv * yv);
-      const a = i * 2.39996;
-      m4.makeTranslation(Math.cos(a) * r * R * 1.08, yv * R * 1.08, Math.sin(a) * r * R * 1.08);
-      seeds.setMatrixAt(i, m4);
-    }
-    head.add(seeds);
-    g.add(head);
-    if (withLeaves) {
-      const leafGeo = new THREE.SphereGeometry(0.16, 10, 6);
-      leafGeo.userData.own = true;
-      for (const side of [-1, 1]) {
-        const leaf = new THREE.Mesh(leafGeo, green);
-        leaf.scale.set(1.2, 0.18, 0.45);
-        leaf.position.set(side * 0.14, 0.05, 0);
-        leaf.rotation.z = side * 0.35;
-        g.add(leaf);
-      }
-    }
-    g.userData.head = head;
-    return g;
+    return this.instance('dandelion', { h: withLeaves ? 1.1 : 1.0 });
   }
 
   wrapGroup(o) {
@@ -2103,48 +2089,14 @@ export class Renderer3D {
     return g;
   }
 
+  /** Ball of yarn (Sketchfab model), centred, about 2r wide. */
   yarnBall(r) {
-    const g = new THREE.Group();
-    const ball = new THREE.Mesh(new THREE.SphereGeometry(r, 20, 14), this.mat('#e8504a', { rough: 0.95 }));
-    ball.geometry.userData.own = true;
-    ball.castShadow = true;
-    g.add(ball);
-    const thread = this.mat('#b8302a', { rough: 1 });
-    for (let i = 0; i < 4; i++) {
-      const t = new THREE.Mesh(new THREE.TorusGeometry(r * 1.0, r * 0.06, 6, 28), thread);
-      t.geometry.userData.own = true;
-      t.rotation.set(i * 0.8, i * 1.3, i * 0.4);
-      g.add(t);
-    }
-    return g;
+    return this.instance('yarnBall', { w: r * 2, center: true });
   }
 
+  /** Catnip power-up: a potted basil plant (Sketchfab model). */
   mintPlant() {
-    const g = new THREE.Group();
-    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.05, 0.55, 6), this.mat('#3f9a55'));
-    stem.geometry.userData.own = true;
-    stem.position.y = 0.27;
-    g.add(stem);
-    const leaf = this.mat('#5ff0a8', { rough: 0.5, emissive: '#2fd08a', ei: 0.35 });
-    const geo = new THREE.SphereGeometry(0.2, 12, 8);
-    geo.userData.own = true;
-    const pairs = [[0.22, 0.5, 0.9], [0.42, 0.42, 0.75], [0.6, 0.32, 0.6]];
-    pairs.forEach(([y, s, sc], i) => {
-      for (const side of [-1, 1]) {
-        const l = new THREE.Mesh(geo, leaf);
-        l.scale.set(sc, 0.32, 0.55);
-        l.position.set(side * 0.16 * sc, y + 0.05, 0);
-        l.rotation.z = side * (0.5 + i * 0.1);
-        l.rotation.y = i * 0.9;
-        l.castShadow = true;
-        g.add(l);
-      }
-    });
-    const top = new THREE.Mesh(geo, leaf);
-    top.scale.set(0.45, 0.6, 0.45);
-    top.position.y = 0.72;
-    g.add(top);
-    return g;
+    return this.instance('basil', { h: 0.85 });
   }
 
   springView() {
@@ -2179,70 +2131,32 @@ export class Renderer3D {
   goalView(e) {
     const obj = new THREE.Group();
     const height = e.baseY - e.topY;
-    // scratching post
-    const sisalTex = this.tex('sisal', () => stripeCanvas('#d9b77a', '#b8925a', 12), true);
-    sisalTex.repeat.set(1, height * 3);
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, height, 14), this.mat('#ffffff', { map: sisalTex, rough: 1 }));
-    pole.geometry.userData.own = true;
-    pole.position.set(e.poleX, -e.baseY + height / 2, 0);
-    pole.castShadow = true;
-    obj.add(pole);
-    const carpet = this.mat('#8a6cd8', { rough: 1 });
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.75, 0.22, 20), carpet);
-    base.geometry.userData.own = true;
-    base.position.set(e.poleX, -e.baseY + 0.11, 0);
-    base.castShadow = true;
-    obj.add(base);
-    const top = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.16, 20), carpet);
-    top.geometry.userData.own = true;
-    top.position.set(e.poleX, -e.topY + 0.08, 0);
-    obj.add(top);
-    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.24, 16, 12), this.mat('#ff7fb8', { rough: 0.7 }));
-    ball.geometry.userData.own = true;
-    ball.position.set(e.poleX, -e.topY + 0.4, 0);
-    obj.add(ball);
-    // pennant
-    const shape = new THREE.Shape();
-    shape.moveTo(0, 0);
-    shape.lineTo(1.1, -0.3);
-    shape.lineTo(0, -0.62);
-    shape.closePath();
-    const flagGeo = new THREE.ShapeGeometry(shape);
-    flagGeo.userData.own = true;
-    const flag = new THREE.Mesh(flagGeo, this.mat('#ff5a8a', { side: THREE.DoubleSide, rough: 0.9 }));
-    flag.castShadow = true;
+    // a tower of scratching posts (Sketchfab model) stacked to the height of the goal
+    const levels = Math.max(2, Math.round(height / 2.3));
+    const step = height / levels;
+    for (let i = 0; i < levels; i++) {
+      const post = this.instance('scratchPost', { h: step });
+      post.position.set(e.poleX, -e.baseY + i * step, -0.05);
+      post.rotation.y = i % 2 ? Math.PI * 0.75 : -Math.PI * 0.25;
+      obj.add(post);
+    }
+    // flag (Kenney) that slides down when the first cat arrives
+    const flag = this.instance('flag', { h: 1.25 });
     obj.add(flag);
     // cat house
     if (ASSETS.house) {
       const house = this.instance('house', { h: 2.9 });
       house.position.set(e.houseX, -e.baseY, -0.9);
       obj.add(house);
-      const sc = makeCanvas(256, 96);
-      const ctx = sc.getContext('2d');
-      ctx.fillStyle = '#fff4e0';
-      ctx.fillRect(0, 0, 256, 96);
-      ctx.strokeStyle = '#2a2433';
-      ctx.lineWidth = 10;
-      ctx.strokeRect(5, 5, 246, 86);
-      ctx.fillStyle = '#2a2433';
-      ctx.font = 'bold 64px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('MIKA', 128, 52);
-      const signTex = this.trackLevel(canvasTexture(sc));
-      const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.45), this.mat('#ffffff', { map: signTex }));
-      sign.geometry.userData.own = true;
-      sign.position.set(e.houseX, -e.baseY + 3.15, -0.2);
-      obj.add(sign);
     }
-    let flagY = -height + 0.35;
+    let flagY = -height + 1.2;
     return {
       obj,
       always: true,
       update: (en, x, y, dt) => {
-        if (en.reached) flagY = Math.min(-1.2, flagY + 12 * dt);
-        flag.position.set(en.poleX + 0.12, -(en.baseY + flagY), 0.02);
-        flag.rotation.y = Math.sin(this.time * 4) * 0.25;
+        if (en.reached) flagY = Math.min(-0.2, flagY + 12 * dt);
+        flag.position.set(en.poleX + 0.42, -(en.baseY + flagY) - 1.25, 0.35);
+        flag.rotation.y = -0.5 + Math.sin(this.time * 2) * 0.12;
       },
     };
   }
@@ -2261,21 +2175,22 @@ export class Renderer3D {
 
   tunnelView() {
     const obj = new THREE.Group();
-    const tex = this.tex('tunnel', () => stripeCanvas('#ff8a3d', '#ffd24a', 10, true), true);
-    const arch = new THREE.Mesh(new THREE.TorusGeometry(0.6, 0.17, 10, 22, Math.PI), this.mat('#ffffff', { map: tex, rough: 0.6 }));
-    arch.geometry.userData.own = true;
-    arch.castShadow = true;
-    obj.add(arch);
-    const hole = new THREE.Mesh(new THREE.CircleGeometry(0.6, 22, 0, Math.PI), this.mat('#1a1426', { basic: true }));
+    // cats love boxes: a cardboard box (Polyfork) with a dark opening towards the camera
+    const box = this.instance('cardboard', { w: 1.35 });
+    const size = box.userData.size;
+    box.position.z = -0.3;
+    obj.add(box);
+    const r = Math.min(0.42, size.y * 0.62);
+    const hole = new THREE.Mesh(new THREE.CircleGeometry(r, 22, 0, Math.PI), this.mat('#1a1426', { basic: true }));
     hole.geometry.userData.own = true;
-    hole.position.z = -0.08;
+    hole.position.set(0, 0.01, -0.3 + size.z / 2 + 0.012);
     obj.add(hole);
-    const mats = this.ownMaterials(arch);
+    const mats = this.ownMaterials(box);
     return {
       obj,
       update: (en) => {
         obj.position.set(en.tx + 0.5, -(en.ty + 1), -0.1);
-        for (const m of mats) if (m.emissive) m.emissive.setRGB(en.glow * 0.5, en.glow * 0.35, en.glow * 0.1);
+        for (const m of mats) if (m.emissive) m.emissive.setRGB(en.glow * 0.45, en.glow * 0.3, en.glow * 0.08);
       },
     };
   }
@@ -2452,184 +2367,44 @@ export class Renderer3D {
     };
   }
 
+  /** Cucumber enemy: an upright cucumber (Sketchfab model) that waddles along. */
   cucumber() {
     const g = new THREE.Group();
-    const green = this.mat('#5fb04a', { rough: 0.6 });
-    const dark = this.mat('#3f8a35', { rough: 0.7 });
-    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.3, 0.42, 6, 14), green);
-    body.geometry.userData.own = true;
-    body.position.y = 0.53;
-    body.castShadow = true;
-    g.add(body);
-    const bump = new THREE.SphereGeometry(0.045, 8, 6);
-    bump.userData.own = true;
-    for (let i = 0; i < 12; i++) {
-      const a = i * 2.4;
-      const b = new THREE.Mesh(bump, dark);
-      b.position.set(Math.cos(a) * 0.29, 0.3 + (i % 4) * 0.13, Math.sin(a) * 0.29);
-      g.add(b);
-    }
-    const white = this.mat('#ffffff', { rough: 0.3 });
-    const black = this.mat('#2a2433', { rough: 0.3 });
-    const eyes = new THREE.Group();
-    for (const side of [-1, 1]) {
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.095, 12, 10), white);
-      eye.geometry.userData.own = true;
-      eye.position.set(0.24, 0.72, side * 0.11);
-      eyes.add(eye);
-      const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 8), black);
-      pupil.geometry.userData.own = true;
-      pupil.position.set(0.32, 0.72, side * 0.11);
-      eyes.add(pupil);
-    }
-    g.add(eyes);
-    const feet = [];
-    for (const side of [-1, 1]) {
-      const f = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), dark);
-      f.geometry.userData.own = true;
-      f.scale.set(1.3, 0.6, 1);
-      f.position.set(0, 0.05, side * 0.14);
-      g.add(f);
-      feet.push(f);
-    }
+    const veg = this.instance('cucumber', { h: 0.95, rot: [0, 0, Math.PI / 2], sx: 2.3, sz: 2.3 });
+    g.add(veg);
     g.userData.animate = (en, t) => {
       const w = Math.abs(en.vx) > 0.1 ? t * 10 : 0;
-      body.position.y = 0.53 + Math.abs(Math.sin(w)) * 0.04;
-      feet[0].position.x = Math.sin(w) * 0.1;
-      feet[1].position.x = -Math.sin(w) * 0.1;
-      body.rotation.z = Math.sin(w) * 0.06;
+      veg.position.y = Math.abs(Math.sin(w)) * 0.06;
+      veg.rotation.z = Math.sin(w) * 0.12;
     };
     return g;
   }
 
+  /** Vacuum robot (Sketchfab model); the boss is a big canister vacuum (Sketchfab model). */
   vacuum(scale, boss = false) {
     const g = new THREE.Group();
-    const s = scale;
-    const shell = this.mat(boss ? '#6a5a8a' : '#4a4f5a', { rough: 0.35, metal: 0.5 });
-    const top = this.mat(boss ? '#8a7aaa' : '#7a808c', { rough: 0.3, metal: 0.5 });
-    const r = boss ? 1.45 : 0.45;
-    const h = boss ? 1.5 : 0.32;
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 1.04, h, 28), shell);
-    body.geometry.userData.own = true;
-    body.position.y = h / 2 + 0.04;
-    body.castShadow = true;
+    const body = boss ? this.instance('vacuumBig', { w: 3.1, rot: [0, Math.PI / 2, 0] }) : this.instance('roomba', { w: 0.95, rot: [0, Math.PI / 2, 0] });
     g.add(body);
-    const lidPivot = new THREE.Group();
-    lidPivot.position.set(-r * 0.9, h + 0.04, 0);
-    const lid = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.92, r * 0.92, boss ? 0.25 : 0.06, 28), top);
-    lid.geometry.userData.own = true;
-    lid.position.set(r * 0.9, boss ? 0.125 : 0.03, 0);
-    lid.castShadow = true;
-    lidPivot.add(lid);
-    g.add(lidPivot);
-    const bumper = new THREE.Mesh(new THREE.TorusGeometry(r * 1.02, boss ? 0.12 : 0.05, 8, 32), this.mat('#2a2433', { rough: 0.6 }));
-    bumper.geometry.userData.own = true;
-    bumper.rotation.x = Math.PI / 2;
-    bumper.position.y = boss ? 0.35 : 0.1;
-    g.add(bumper);
-    const lightMat = this.mat('#ff4a4a', { emissive: '#ff2020', ei: 1.2, rough: 0.2 });
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(boss ? 0.22 : 0.07, 12, 10), lightMat);
-    eye.geometry.userData.own = true;
-    eye.position.set(r * 0.85, h * 0.6, 0);
-    g.add(eye);
-    let button = null;
-    if (boss) {
-      // red button under the lid, crown on the lid, angry eyes and a nozzle
-      button = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.22, 20), this.mat('#ff3a3a', { emissive: '#ff1a1a', ei: 0.8, rough: 0.3 }));
-      button.geometry.userData.own = true;
-      button.position.y = h + 0.12;
-      g.add(button);
-      const gold = this.mat('#ffcf3a', { rough: 0.25, metal: 0.9, emissive: '#5a3a00', ei: 0.3 });
-      for (let i = 0; i < 6; i++) {
-        const a = (i / 6) * Math.PI * 2;
-        const c = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.5, 6), gold);
-        c.geometry.userData.own = true;
-        c.position.set(r * 0.9 + Math.cos(a) * 0.65, 0.5, Math.sin(a) * 0.65);
-        lidPivot.add(c);
-      }
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.68, 0.1, 8, 24), gold);
-      ring.geometry.userData.own = true;
-      ring.rotation.x = Math.PI / 2;
-      ring.position.set(r * 0.9, 0.28, 0);
-      lidPivot.add(ring);
-      const white = this.mat('#ffffff', { rough: 0.3 });
-      const black = this.mat('#2a2433', { rough: 0.3 });
-      for (const side of [-1, 1]) {
-        const ew = new THREE.Mesh(new THREE.SphereGeometry(0.26, 14, 10), white);
-        ew.geometry.userData.own = true;
-        ew.position.set(r * 0.82, h * 0.72, side * 0.42);
-        g.add(ew);
-        const p = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 8), black);
-        p.geometry.userData.own = true;
-        p.position.set(r * 0.82 + 0.17, h * 0.72, side * 0.42);
-        g.add(p);
-        const brow = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.08, 0.42), black);
-        brow.geometry.userData.own = true;
-        brow.position.set(r * 0.9, h * 0.72 + 0.3, side * 0.42);
-        brow.rotation.x = side * 0.45;
-        g.add(brow);
-      }
-      const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.4, 0.8, 16), this.mat('#2a2433', { rough: 0.5 }));
-      nozzle.geometry.userData.own = true;
-      nozzle.rotation.z = -Math.PI / 2;
-      nozzle.position.set(r + 0.3, 0.45, 0);
-      g.add(nozzle);
-      eye.visible = false;
-    }
     g.userData.animate = (en, t) => {
       const on = en.state !== 'off';
-      eye.visible = !boss && on;
       if (en.state === 'slide') g.rotation.y = t * 14;
       else g.rotation.y = 0;
       if (boss) {
-        lidPivot.rotation.z = -(en.lid || 0) * 1.1;
-        if (button) button.visible = (en.lid || 0) > 0.2;
-        if (en.state === 'suck') g.position.x = Math.sin(t * 40) * 0.03;
-        else g.position.x = 0;
+        body.position.x = en.state === 'suck' ? Math.sin(t * 40) * 0.03 : 0;
+        body.rotation.z = -(en.lid || 0) * 0.12;
       } else {
-        body.position.y = h / 2 + 0.04 + (on ? Math.abs(Math.sin(t * 20)) * 0.01 : 0);
+        body.position.y = on ? Math.abs(Math.sin(t * 20)) * 0.012 : 0;
         g.rotation.z = en.state === 'off' ? 0.12 : 0;
       }
     };
     return g;
   }
 
+  /** Hedgehog enemy (Sketchfab model). */
   hedgehog() {
     const g = new THREE.Group();
-    const brown = this.mat('#8a5a3a', { rough: 0.9 });
-    const spike = this.mat('#4a3022', { rough: 0.9 });
-    const body = new THREE.Mesh(new THREE.SphereGeometry(0.4, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.62), brown);
-    body.geometry.userData.own = true;
-    body.scale.set(1.1, 0.95, 0.85);
-    body.position.y = 0.06;
-    body.castShadow = true;
+    const body = this.instance('hedgehog', { l: 0.9 });
     g.add(body);
-    const cone = new THREE.ConeGeometry(0.06, 0.28, 5);
-    cone.userData.own = true;
-    for (let i = 0; i < 26; i++) {
-      const a = (i / 26) * Math.PI * 1.1 - 0.15;
-      const b = ((i * 7) % 5) / 5 - 0.5;
-      const sp = new THREE.Mesh(cone, spike);
-      const dir = new THREE.Vector3(-Math.cos(a), Math.sin(a), b * 0.9).normalize();
-      sp.position.copy(dir.clone().multiplyScalar(0.36)).add(new THREE.Vector3(-0.04, 0.08, 0));
-      sp.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
-      g.add(sp);
-    }
-    const snout = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 10), this.mat('#e8c9a0', { rough: 0.8 }));
-    snout.geometry.userData.own = true;
-    snout.scale.set(1.3, 0.85, 0.9);
-    snout.position.set(0.36, 0.2, 0);
-    g.add(snout);
-    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), this.mat('#2a2433'));
-    nose.geometry.userData.own = true;
-    nose.position.set(0.56, 0.22, 0);
-    g.add(nose);
-    for (const side of [-1, 1]) {
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 6), this.mat('#2a2433'));
-      eye.geometry.userData.own = true;
-      eye.position.set(0.4, 0.33, side * 0.1);
-      g.add(eye);
-    }
     g.userData.animate = (en, t) => {
       const w = Math.abs(en.vx) > 0.1 ? t * 12 : 0;
       g.position.y = Math.abs(Math.sin(w)) * 0.03;
@@ -2637,44 +2412,19 @@ export class Renderer3D {
     return g;
   }
 
+  /** Water sprayer enemy: a spray bottle (Sketchfab model) that squeezes when it shoots. */
   sprayer() {
     const g = new THREE.Group();
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 0.2, 16), this.mat('#5a6070', { rough: 0.5, metal: 0.4 }));
-    base.geometry.userData.own = true;
-    base.position.y = 0.1;
-    base.castShadow = true;
-    g.add(base);
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.2, 0.5, 14), this.mat('#3fb06a', { rough: 0.5 }));
-    body.geometry.userData.own = true;
-    body.position.y = 0.45;
-    body.castShadow = true;
-    g.add(body);
-    const head = new THREE.Group();
-    head.position.y = 0.78;
-    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.21, 14, 10), this.mat('#3fb06a', { rough: 0.5 }));
-    ball.geometry.userData.own = true;
-    head.add(ball);
-    const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 0.3, 10), this.mat('#c9ced8', { rough: 0.3, metal: 0.7 }));
-    nozzle.geometry.userData.own = true;
-    nozzle.rotation.z = -Math.PI / 2;
-    nozzle.position.x = 0.28;
-    head.add(nozzle);
-    for (const side of [-1, 1]) {
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), this.mat('#ffffff'));
-      eye.geometry.userData.own = true;
-      eye.position.set(0.13, 0.08, side * 0.12);
-      head.add(eye);
-    }
-    g.add(head);
+    const bottle = this.instance('sprayBottle', { h: 0.95, rot: [0, Math.PI / 2, 0] });
+    g.add(bottle);
     g.userData.animate = (en) => {
       const k = en.shootAnim || 0;
-      nozzle.position.x = 0.28 - k * 0.08;
-      head.rotation.z = k * 0.15;
+      bottle.rotation.z = k * 0.15;
+      bottle.scale.set(1 + k * 0.06, 1 - k * 0.08, 1 + k * 0.06);
     };
     return g;
   }
 
-  // ---------------------------------------------------------------- player
   makePlayerView(p) {
     const real = this.real;
     const look = PLAYER_LOOKS[p.index] || PLAYER_LOOKS[0];
@@ -2682,26 +2432,26 @@ export class Renderer3D {
     const yawG = new THREE.Group();
     root.add(yawG);
     const key = real ? 'catReal' : 'catToy';
+    // realistic: Somali cat by DreamNoms, playful: Imbir by the Show Orange (both Sketchfab, CC BY 4.0)
     const model = real
-      ? this.instance('catReal', { l: 1.2, colors: look.real })
-      : this.instance('catToy', look.toy ? { h: 1, tint: look.toy } : { h: 1 });
+      ? this.instance('catReal', look.fur3d ? { l: 1.25, recolor: { SomaliTexture: look.fur3d } } : { l: 1.25 })
+      : this.instance('catToy', { h: 0.95, colors: look.toy ? { MI_Imbir_Body: look.toy } : undefined, recolor: { MI_Imbir_Hat: { color: YARN_COLOR, mean: 0.164, amount: 0 } } });
     const mats = this.ownMaterials(model);
+    // the playful cat wears its own knitted hood: it turns yarn coloured in the yarn form instead of a beanie
+    const hood = real ? null : mats.find((m) => m.name === 'MI_Imbir_Hat' && m.userData.recolor) || null;
     yawG.add(model);
-    const anim = this.makeMixer(model, real ? { idle: 'CatArmature|Idle', walk: 'CatArmature|Walking' } : { idle: 'static', walk: 'walk', run: 'run' });
+    const anim = this.makeMixer(
+      model,
+      real
+        ? { idle: 'Idle', walk: 'WalkClean' }
+        : { idle: 'SK_Imbir|A_Imbir_Idle_Stay_SK_Imbir', walk: 'SK_Imbir|A_Imbir_Walk_SK_Imbir', run: 'SK_Imbir|A_Imbir_Run_SK_Imbir' },
+    );
     const size = model.userData.size;
-    // accessories (beanie, dandelion fluff) follow the head: a bone of the realistic cat, the head part of the toy cat
-    const headNode = model.getObjectByName(real ? 'Bone003' : 'body');
-    const headOff = new THREE.Vector3(real ? 0.05 : 0, real ? 0.11 : 0, 0);
-    root.updateMatrixWorld(true);
-    if (headNode && !real) {
-      const hb = new THREE.Box3().setFromObject(headNode);
-      const hp = headNode.getWorldPosition(new THREE.Vector3());
-      const hc = hb.getCenter(new THREE.Vector3());
-      // the toy cat is one cube: sit on its top, towards the face
-      headOff.set(hc.x - hp.x, hb.max.y - hp.y - 0.03, hc.z - hp.z + (hb.max.z - hb.min.z) * 0.18);
-    }
+    // accessories (beanie, dandelion) follow the head bone
+    const headNode = model.getObjectByName(real ? 'Head_22' : 'DEF-spine_006_013');
+    const headOff = real ? new THREE.Vector3(0, 0.1, 0) : new THREE.Vector3(0, 0.2, 0);
     const acc = new THREE.Group();
-    acc.position.set(real ? size.x * 0.38 : 0, size.y * 0.8, 0);
+    acc.position.set(0, size.y * 0.8, 0);
     yawG.add(acc);
     const bubble = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), this.mat('#bfe8ff', { transparent: true, opacity: 0.3, rough: 0.05 }));
     bubble.geometry.userData.own = true;
@@ -2719,44 +2469,27 @@ export class Renderer3D {
     tag.visible = false;
     this.root.add(tag);
     return {
-      obj: root, yawG, model, mats, anim, acc, accForm: null, bubble, glider, key, headNode, headOff, tag, blob: this.makeBlob(),
-      // yaw that faces the camera, and how far Mika turns sideways from it
-      front: real ? -Math.PI / 2 : 0,
-      turn: real ? Math.PI / 2 - 0.45 : Math.PI / 2 - 0.5,
-      yaw: real ? -0.45 : Math.PI / 2 - 0.5,
-      base: real ? { small: 0.95, big: 1.4 } : { small: 0.95, big: 1.45 },
+      obj: root, yawG, model, mats, hood, anim, acc, accForm: null, bubble, glider, key, headNode, headOff, tag, blob: this.makeBlob(),
+      // yaw that faces the camera, and how far the cat turns sideways from it
+      front: real ? Math.PI : 0,
+      turn: Math.PI / 2 - 0.45,
+      yaw: real ? Math.PI + 0.45 : Math.PI / 2 - 0.45,
+      base: { small: 0.95, big: 1.4 },
       p,
     };
   }
 
+  /** Power-up look: a knitted beanie (Sketchfab model) or a dandelion (Polyfork model) on the head. */
   accessory(form, real) {
     const g = new THREE.Group();
     if (form === 'yarn') {
-      const red = this.mat('#e8504a', { rough: 0.95 });
-      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.2, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), red);
-      cap.geometry.userData.own = true;
-      cap.scale.set(1.15, 1, 1.15);
-      g.add(cap);
-      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.06, 8, 20), this.mat('#f4f1ec', { rough: 1 }));
-      rim.geometry.userData.own = true;
-      rim.rotation.x = Math.PI / 2;
-      g.add(rim);
-      const pom = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 8), this.mat('#f4f1ec', { rough: 1 }));
-      pom.geometry.userData.own = true;
-      pom.position.y = 0.22;
-      g.add(pom);
+      g.add(this.instance('beanie', { w: real ? 0.5 : 0.34, recolor: { '02_-_Default': { color: YARN_COLOR, mean: 0.173 } } }));
     } else if (form === 'dandelion') {
-      const fluff = new THREE.Mesh(new THREE.IcosahedronGeometry(0.2, 1), this.mat('#ffffff', { rough: 1, emissive: '#ffffff', ei: 0.25, flat: true }));
-      fluff.geometry.userData.own = true;
-      fluff.position.y = 0.06;
-      g.add(fluff);
-      const ruff = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.07, 8, 18), this.mat('#fffbe8', { rough: 1 }));
-      ruff.geometry.userData.own = true;
-      ruff.rotation.x = Math.PI / 2;
-      ruff.position.y = -0.25;
-      g.add(ruff);
+      const flower = this.instance('dandelion', { h: 0.5 });
+      flower.rotation.z = -0.35;
+      g.add(flower);
     }
-    g.scale.setScalar(real ? 0.62 : 1.1);
+    g.scale.setScalar(real ? 0.8 : 1);
     return g;
   }
 
@@ -2806,7 +2539,8 @@ export class Renderer3D {
     // accessories
     if (v.accForm !== form) {
       v.acc.clear();
-      if (form === 'yarn' || form === 'dandelion') v.acc.add(this.accessory(form, this.real));
+      if (v.hood) v.hood.userData.recolor.amount = form === 'yarn' ? 1 : 0;
+      if (form === 'dandelion' || (form === 'yarn' && !v.hood)) v.acc.add(this.accessory(form, this.real));
       v.accForm = form;
     }
     // pose
