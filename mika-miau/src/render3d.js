@@ -2,7 +2,7 @@
 // Playful style: cel-shaded Kenney models. Realistic style: PBR lighting, shadows,
 // bloom and the Quaternius / Polyfork models. Same API as Renderer2D.
 import * as THREE from '../vendor/three.bundle.min.js';
-import { T, THEMES, VIEW_TILES_H, SOLID } from './config.js';
+import { T, THEMES, VIEW_TILES_H, SOLID, PLAYER_LOOKS } from './config.js';
 import { TileArt } from './art2d/tiles.js';
 import { lerp, damp, clamp, hash2, shade } from './util.js';
 import { RealScenery } from './real/scenery.js';
@@ -837,7 +837,7 @@ export class Renderer3D {
     this.blocks.clear();
     this.chunks = [];
     this.fx = [];
-    this.pv = null;
+    this.pvs = [];
     if (this.sun) this.sun.dispose();
     if (this.playerLight) this.playerLight.dispose();
     this.sun = null;
@@ -886,15 +886,51 @@ export class Renderer3D {
       this.buildProps();
       this.buildBackdrop();
     }
-    // soft round shadow under Mika, so jumps are easy to judge
-    const blobGeo = new THREE.PlaneGeometry(1, 1);
-    blobGeo.rotateX(-Math.PI / 2);
-    blobGeo.userData.own = true;
-    const blobMat = this.trackLevel(new THREE.MeshBasicMaterial({ map: this.blobTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, toneMapped: false }));
-    this.blob = new THREE.Mesh(blobGeo, blobMat);
-    this.blob.renderOrder = 2;
-    this.blob.visible = false;
-    this.root.add(this.blob);
+  }
+
+  /** Soft round shadow under a cat, so jumps are easy to judge. */
+  makeBlob() {
+    const geo = new THREE.PlaneGeometry(1, 1);
+    geo.rotateX(-Math.PI / 2);
+    geo.userData.own = true;
+    const mat = this.trackLevel(new THREE.MeshBasicMaterial({ map: this.blobTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, toneMapped: false }));
+    const blob = new THREE.Mesh(geo, mat);
+    blob.renderOrder = 2;
+    blob.visible = false;
+    this.root.add(blob);
+    return blob;
+  }
+
+  /** Coloured number shown above each cat in multiplayer. */
+  tagTexture(i) {
+    if (!this.tagTex) this.tagTex = [];
+    if (!this.tagTex[i]) {
+      const c = document.createElement('canvas');
+      c.width = 64;
+      c.height = 80;
+      const x = c.getContext('2d');
+      x.fillStyle = (PLAYER_LOOKS[i] || PLAYER_LOOKS[0]).tag;
+      x.strokeStyle = 'rgba(20,16,30,0.8)';
+      x.lineWidth = 4;
+      x.beginPath();
+      x.moveTo(20, 52);
+      x.lineTo(32, 76);
+      x.lineTo(44, 52);
+      x.closePath();
+      x.fill();
+      x.stroke();
+      x.beginPath();
+      x.arc(32, 32, 27, 0, Math.PI * 2);
+      x.fill();
+      x.stroke();
+      x.fillStyle = '#ffffff';
+      x.font = '800 36px system-ui, sans-serif';
+      x.textAlign = 'center';
+      x.textBaseline = 'middle';
+      x.fillText(String(i + 1), 32, 34);
+      this.tagTex[i] = this.track(canvasTexture(c));
+    }
+    return this.tagTex[i];
   }
 
   tex(key, make, repeat) {
@@ -2639,16 +2675,16 @@ export class Renderer3D {
   }
 
   // ---------------------------------------------------------------- player
-  makePlayerView() {
+  makePlayerView(p) {
     const real = this.real;
-    const p = this.world.player;
+    const look = PLAYER_LOOKS[p.index] || PLAYER_LOOKS[0];
     const root = new THREE.Group();
     const yawG = new THREE.Group();
     root.add(yawG);
     const key = real ? 'catReal' : 'catToy';
     const model = real
-      ? this.instance('catReal', { l: 1.2, colors: { Grey: '#8f939f', White: '#f4f1ec', Pink: '#f0a3b6' } })
-      : this.instance('catToy', { h: 1 });
+      ? this.instance('catReal', { l: 1.2, colors: look.real })
+      : this.instance('catToy', look.toy ? { h: 1, tint: look.toy } : { h: 1 });
     const mats = this.ownMaterials(model);
     yawG.add(model);
     const anim = this.makeMixer(model, real ? { idle: 'CatArmature|Idle', walk: 'CatArmature|Walking' } : { idle: 'static', walk: 'walk', run: 'run' });
@@ -2676,8 +2712,14 @@ export class Renderer3D {
     glider.visible = false;
     root.add(glider);
     this.root.add(root);
+    const tagMat = this.trackLevel(new THREE.SpriteMaterial({ map: this.tagTexture(p.index), depthTest: false, depthWrite: false, toneMapped: false, transparent: true }));
+    const tag = new THREE.Sprite(tagMat);
+    tag.scale.set(0.42, 0.525, 1);
+    tag.renderOrder = 10;
+    tag.visible = false;
+    this.root.add(tag);
     return {
-      obj: root, yawG, model, mats, anim, acc, accForm: null, bubble, glider, key, headNode, headOff,
+      obj: root, yawG, model, mats, anim, acc, accForm: null, bubble, glider, key, headNode, headOff, tag, blob: this.makeBlob(),
       // yaw that faces the camera, and how far Mika turns sideways from it
       front: real ? -Math.PI / 2 : 0,
       turn: real ? Math.PI / 2 - 0.45 : Math.PI / 2 - 0.5,
@@ -2720,19 +2762,36 @@ export class Renderer3D {
 
   updatePlayer(alpha, dt) {
     const w = this.world;
-    const p = w.player;
-    if (!this.pv || this.pv.p !== p || this.pv.style !== this.style) {
-      if (this.pv) {
-        this.root.remove(this.pv.obj);
-        disposeObject(this.pv.obj);
+    if (!this.pvs) this.pvs = [];
+    const drop = (v) => {
+      this.root.remove(v.obj, v.tag, v.blob);
+      disposeObject(v.obj);
+      disposeObject(v.blob);
+    };
+    for (let i = 0; i < w.players.length; i++) {
+      const p = w.players[i];
+      let v = this.pvs[i];
+      if (!v || v.p !== p || v.style !== this.style) {
+        if (v) drop(v);
+        v = this.makePlayerView(p);
+        v.style = this.style;
+        this.pvs[i] = v;
       }
-      this.pv = this.makePlayerView();
-      this.pv.style = this.style;
+      this.updateOnePlayer(v, p, alpha, dt);
     }
-    const v = this.pv;
+    while (this.pvs.length > w.players.length) drop(this.pvs.pop());
+  }
+
+  updateOnePlayer(v, p, alpha, dt) {
+    const w = this.world;
     const root = v.obj;
-    root.visible = p.visible && !(p.hurtTimer > 0 && Math.floor(this.time * 18) % 2 === 0);
-    if (!p.visible) return;
+    const shown = p.visible && p.state !== 'out';
+    root.visible = shown && !(p.hurtTimer > 0 && Math.floor(this.time * 18) % 2 === 0);
+    v.tag.visible = false;
+    if (!shown) {
+      v.blob.visible = false;
+      return;
+    }
     const g = w.gravityDir;
     const x = lerp(p.prevX, p.x, alpha);
     const y = lerp(p.prevY, p.y, alpha);
@@ -2829,7 +2888,7 @@ export class Renderer3D {
       v.wasStar = star;
     }
     // rescue bubble and dandelion glider
-    v.bubble.visible = p.state === 'rescue';
+    v.bubble.visible = p.state === 'rescue' || p.state === 'bubble';
     if (v.bubble.visible) {
       v.bubble.scale.setScalar(p.h * 0.9 / s);
       v.bubble.position.y = p.h * 0.5 / s;
@@ -2839,17 +2898,25 @@ export class Renderer3D {
       v.glider.position.set(0, 0.5, 0);
       v.glider.rotation.z = Math.sin(this.time * 3) * 0.1;
     }
-    if (this.playerLight) this.playerLight.position.set(p.cx, -p.cy + 1, 2.5);
-    this.updateBlob(p, x, y);
+    if (this.playerLight && p === w.player) this.playerLight.position.set(p.cx, -p.cy + 1, 2.5);
+    this.updateBlob(v.blob, p, x, y);
+    // number tag above the head in multiplayer
+    if (w.multi && p.state !== 'dead') {
+      const top = g > 0 ? y : y + p.h;
+      const lift = (p.state === 'bubble' ? p.h * 0.5 + 0.75 : 0.55) * (1 + (GIANT_SCALE - 1) * p.giantT * 0.6);
+      v.tag.visible = true;
+      v.tag.position.set(x + p.w / 2, -(top - lift * g), 0.6);
+      v.tag.center.set(0.5, g > 0 ? 0 : 1);
+      v.tag.material.rotation = g > 0 ? 0 : Math.PI;
+    }
   }
 
-  updateBlob(p, x, y) {
-    const b = this.blob;
+  updateBlob(b, p, x, y) {
     if (!b) return;
     const w = this.world;
     const g = w.gravityDir;
     b.visible = false;
-    if (!p.visible || p.state === 'dead' || p.state === 'tunnel' || p.state === 'rescue') return;
+    if (!p.visible || p.state === 'dead' || p.state === 'tunnel' || p.state === 'rescue' || p.state === 'bubble' || p.state === 'out') return;
     const tx = Math.floor(x + p.w / 2);
     const feet = g > 0 ? y + p.h : y;
     let surf = null;

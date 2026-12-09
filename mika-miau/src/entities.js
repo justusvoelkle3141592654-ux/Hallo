@@ -45,7 +45,7 @@ export class Coin extends Entity {
   update(dt) {
     this.t += dt;
     const w = this.world;
-    const p = w.player;
+    const p = w.nearestPlayer(this.cx, this.cy);
     if (this.falling) {
       this.vy = Math.min(this.vy + 18 * dt, 9);
       this.y += this.vy * dt;
@@ -156,9 +156,9 @@ export class Item extends Entity {
     if (this.type === 'milk' && res.down) this.vy = -11;
     if (this.y > w.h + 2) this.removed = true;
   }
-  interact() {
+  interact(p) {
     if (this.state === 'emerge' && this.t < 0.35) return;
-    this.world.collectItem(this);
+    this.world.collectItem(this, p);
   }
 }
 
@@ -182,7 +182,7 @@ export class Spring extends Entity {
     if (prevBottom <= this.y + 0.45) {
       p.y = this.y - p.h;
       if (p.state === 'pound') p.state = 'normal';
-      const held = this.world.input.jump;
+      const held = !!(p.inp && p.inp.jump);
       p.vy = -(held ? PHYS.springHeld : PHYS.spring);
       p.onGround = false;
       p.airJumps = 1;
@@ -227,7 +227,8 @@ export class Goal extends Entity {
     this.grabY = 0;
   }
   interact(p) {
-    if (this.reached || p.state === 'dead') return;
+    if (p.state !== 'normal' && p.state !== 'pound') return;
+    if (this.reached && !this.world.multi) return;
     this.reached = true;
     this.world.reachGoal(this, p);
   }
@@ -244,7 +245,7 @@ export class Bird extends Entity {
   }
   update(dt) {
     this.t += dt;
-    const p = this.world.player;
+    const p = this.world.nearestPlayer(this.cx, this.cy);
     const near = Math.abs(p.cx - this.cx) < 3.4 && Math.abs(p.cy - this.cy) < 4;
     if (near && this.talk === 0) this.world.emit('chirp', { x: this.cx, y: this.cy });
     this.talk = near ? Math.min(1, this.talk + dt * 4) : Math.max(0, this.talk - dt * 3);
@@ -265,12 +266,12 @@ export class Tunnel extends Entity {
   }
   update(dt) {
     this.t += dt;
-    const p = this.world.player;
-    this.glow = damp(this.glow, overlaps(p, this) ? 1 : 0, 8, dt);
+    const near = this.world.players.some((p) => p.inPlay && overlaps(p, this));
+    this.glow = damp(this.glow, near ? 1 : 0, 8, dt);
   }
   interact(p) {
     if (!this.partner || p.state !== 'normal' || !p.onGround) return;
-    if (this.world.input.pressed.down) p.startTunnel(this, this.partner);
+    if (p.inp && p.inp.pressed.down) p.startTunnel(this, this.partner);
   }
 }
 
@@ -283,8 +284,8 @@ export class Mint extends Entity {
     this.state = 'idle';
     this.alwaysActive = true;
   }
-  interact() {
-    this.world.collectItem(this);
+  interact(p) {
+    this.world.collectItem(this, p);
   }
 }
 
@@ -416,7 +417,7 @@ export class Enemy extends Entity {
     this.squashed = false;
     this.deathT = 0;
     this.vy = -10;
-    this.vx = (dir || sign(this.cx - this.world.player.cx) || 1) * 2.5;
+    this.vx = (dir || sign(this.cx - this.world.nearestPlayer(this.cx, this.cy).cx) || 1) * 2.5;
     this.world.emit('enemyDie', { x: this.cx, y: this.cy, kind: this.kind, how });
     this.world.addScore(this.score, this.cx, this.y);
   }
@@ -501,7 +502,7 @@ export class Dog extends Enemy {
   update(dt) {
     if (super.update(dt)) return;
     const w = this.world;
-    const p = w.player;
+    const p = w.nearestPlayer(this.cx, this.cy);
     this.timer += dt;
     if (this.state === 'flee') {
       this.harmful = false;
@@ -554,7 +555,7 @@ export class Dog extends Enemy {
     if (this.hits >= 2) {
       this.state = 'flee';
       this.timer = 0;
-      this.facing = sign(this.cx - w.player.cx) || 1;
+      this.facing = sign(this.cx - w.nearestPlayer(this.cx, this.cy).cx) || 1;
       this.dead = false;
       this.harmful = false;
       this.stompable = false;
@@ -615,7 +616,7 @@ export class Sprayer extends Enemy {
   update(dt) {
     if (super.update(dt)) return;
     const w = this.world;
-    const p = w.player;
+    const p = w.nearestPlayer(this.cx, this.cy);
     this.vy = Math.min(this.vy + 45 * dt, 18);
     this.vx = 0;
     w.moveBody(this, dt, {});
@@ -659,7 +660,7 @@ export class Boss extends Enemy {
     this.prevX = this.x;
     this.prevY = this.y;
     const w = this.world;
-    const p = w.player;
+    const p = w.nearestPlayer(this.cx, this.cy);
     this.flash = Math.max(0, this.flash - dt);
     if (this.state === 'wait') return;
     this.timer += dt;
@@ -687,10 +688,12 @@ export class Boss extends Enemy {
       this.vx = 0;
       w.moveBody(this, dt, {});
       this.facing = p.cx < this.cx ? -1 : 1;
-      if (p.state === 'normal') {
-        const toward = sign(this.cx - p.cx);
-        const dist = Math.abs(this.cx - p.cx);
-        if (dist < 14) p.pullX = toward * (4.6 + angry * 0.5);
+      // the vacuum pulls every cat in reach
+      for (const q of w.players) {
+        if (q.state !== 'normal') continue;
+        const toward = sign(this.cx - q.cx);
+        const dist = Math.abs(this.cx - q.cx);
+        if (dist < 14) q.pullX = toward * (4.6 + angry * 0.5);
       }
       if (this.timer > 2.7) this.setState('overheat');
     } else if (this.state === 'overheat') {

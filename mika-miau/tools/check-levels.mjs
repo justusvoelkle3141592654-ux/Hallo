@@ -91,7 +91,8 @@ function simulate(def, cell, macro, arena, mode) {
   if (flip) w.gravityDir = -1;
   const p = new Player(w, cell.x, cell.y - 1);
   if (cell.up) p.y = cell.y + 1;
-  w.player = p;
+  w.players = [p];
+  w.lead = 0;
   p.onGround = !flip || !!cell.up;
   if (mode === 'power' && def.power) p.setForm(def.power);
   if (mode === 'wonder' && def.wonder === 'giant') p.setGiant(true);

@@ -3,9 +3,10 @@ import { PHYS, SIZES, T, SOLID } from './config.js';
 import { approach, clamp, damp, sign } from './util.js';
 
 export class Player {
-  constructor(world, tx, ty) {
+  constructor(world, tx, ty, index = 0) {
     this.world = world;
     this.kind = 'player';
+    this.index = index; // 0 = Mika (player 1), 1-3 = the other cats
     this.form = 'small';
     this.w = SIZES.small.w;
     this.h = SIZES.small.h;
@@ -57,7 +58,17 @@ export class Player {
     this.goal = null;
     this.tunnel = null;
     this.rescue = null;
+    this.bubble = null; // multiplayer: floating back to the others
+    this.toBubble = false;
+    this.offT = 0; // time spent outside the shared screen
+    this.goalDone = false;
+    this.inp = null; // this frame's input
     this.visible = true;
+  }
+
+  /** In the level and controllable (not dead, floating in a bubble or gone). */
+  get inPlay() {
+    return this.state !== 'dead' && this.state !== 'bubble' && this.state !== 'out';
   }
 
   get cx() {
@@ -164,8 +175,8 @@ export class Player {
     this.vx = 0;
     this.vy = reason === 'pit' ? -4 : -13;
     this.crouch = false;
-    w.emit('die', { x: this.cx, y: this.cy, reason });
-    w.onPlayerDeath();
+    const wipe = w.onPlayerDeath(this);
+    w.emit('die', { x: this.cx, y: this.cy, reason, wipe, player: this.index });
   }
 
   bounceOff(held) {
@@ -183,6 +194,8 @@ export class Player {
   // ---------- main update ----------
   update(dt, inp) {
     const w = this.world;
+    this.inp = inp;
+    if (this.state === 'out') return;
     this.t += dt;
     this.prevX = this.x;
     this.prevY = this.y;
@@ -204,8 +217,14 @@ export class Player {
         this.vy += 42 * dt;
         this.y += this.vy * dt;
       }
+      // multiplayer: come back in a bubble while the others play on
+      if (this.toBubble && this.deadT > 1.2 && w.state !== 'dead') {
+        this.y = Math.min(this.y, w.camera.y + w.camera.h + 0.5);
+        this.startBubble(false);
+      }
       return;
     }
+    if (this.state === 'bubble') return this.updateBubble(dt);
     if (this.state === 'goal') return this.updateGoal(dt);
     if (this.state === 'tunnel') return this.updateTunnel(dt);
     if (this.state === 'rescue') return this.updateRescue(dt);
@@ -294,7 +313,7 @@ export class Player {
     }
 
     // ----- throw yarn -----
-    if (pressed.run && this.form === 'yarn' && this.throwCD <= 0 && this.state === 'normal' && w.countKind('yarnball') < 2) {
+    if (pressed.run && this.form === 'yarn' && this.throwCD <= 0 && this.state === 'normal' && w.entities.filter((e) => e.kind === 'yarnball' && e.owner === this && !e.removed).length < 2) {
       this.throwCD = 0.22;
       this.throwAnim = 0.2;
       w.spawnYarn(this);
@@ -564,7 +583,10 @@ export class Player {
       }
     } else if (this.goalPhase === 'enter') {
       this.visible = this.goalT < 0.35;
-      if (this.goalT > 1.6) w.finishLevel();
+      if (this.goalT > 1.6) {
+        this.goalDone = true;
+        w.goalReached();
+      }
     }
   }
 
@@ -587,12 +609,84 @@ export class Player {
       this.prevY = this.y;
       tu.phase = 'out';
       tu.t = 0;
-      this.world.snapCamera();
+      this.world.onTunnelExit(this);
     } else if (tu.phase === 'out' && tu.t > 0.45) {
       this.state = 'normal';
       this.tunnel = null;
       this.onGround = true;
     }
+  }
+
+  // ---------- multiplayer ----------
+  /** Float back to the leading cat in a bubble (after dying, or when left behind with keepForm). */
+  startBubble(keepForm = false) {
+    const w = this.world;
+    if (this.state === 'bubble' || this.state === 'out') return;
+    this.state = 'bubble';
+    this.toBubble = false;
+    this.bubble = { t: 0, phase: Math.random() * 6 };
+    this.vx = 0;
+    this.vy = 0;
+    this.riding = null;
+    this.crouch = false;
+    this.wallDir = 0;
+    this.gliding = false;
+    this.floating = false;
+    this.starTimer = 0;
+    this.offT = 0;
+    this.visible = true;
+    if (this.giant) this.setGiant(false);
+    if (!keepForm) this.form = 'small';
+    const size = this.sizeFor(this.form, false);
+    this.w = size.w;
+    this.h = size.h;
+    w.emit('bubble', { x: this.cx, y: this.cy, player: this.index });
+    if (w.lead === this.index) w.pickLead();
+  }
+
+  updateBubble(dt) {
+    const w = this.world;
+    const b = this.bubble;
+    b.t += dt;
+    const lead = w.player;
+    if (!lead || lead === this || !lead.inPlay) return; // nobody to float to: the world restarts the level
+    const g = w.gravityDir;
+    const tx = lead.cx - this.w / 2 + Math.sin(b.t * 1.6 + b.phase) * 0.35;
+    const ty = g > 0 ? lead.y - this.h - 1.1 : lead.y + lead.h + 1.1;
+    const dx = tx - this.x;
+    const dy = ty - this.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist > 1e-3) {
+      const k = Math.min(1, (Math.max(4.5, dist * 1.8) * dt) / dist);
+      this.x += dx * k;
+      this.y += dy * k;
+    }
+    // pop next to the leader once there is room (not while it slides down the goal pole or crawls through a tunnel)
+    const busy = lead.state === 'goal' || lead.state === 'tunnel' || lead.state === 'rescue';
+    if (b.t > 1 && dist < 0.9 && !busy && !w.boxHitsSolid(this.x, this.y, this.w, this.h)) this.popBubble();
+  }
+
+  popBubble() {
+    this.state = 'normal';
+    this.bubble = null;
+    this.vx = 0;
+    this.vy = -7 * this.world.gravityDir;
+    this.onGround = false;
+    this.jumpHeld = false;
+    this.hurtTimer = 1.6;
+    this.prevX = this.x;
+    this.prevY = this.y;
+    this.world.emit('bubblePop', { x: this.cx, y: this.cy, player: this.index });
+  }
+
+  /** Leaves the level (a late cat when the others finished it). */
+  leave() {
+    if (this.state === 'out') return;
+    this.world.emit('poof', { x: this.cx, y: this.cy });
+    this.state = 'out';
+    this.visible = false;
+    this.bubble = null;
+    this.toBubble = false;
   }
 
   startRescue() {

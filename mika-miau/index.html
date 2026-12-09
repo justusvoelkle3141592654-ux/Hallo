@@ -69,12 +69,13 @@
         </div>
         <div class="row">
           <button class="btn" data-action="options">Optionen</button>
-          <button class="btn" data-action="help">Steuerung</button>
+          <button class="btn" data-action="controls">Spieler &amp; Tasten</button>
+          <button class="btn" data-action="help">Hilfe</button>
           <button class="btn" data-action="credits">Credits</button>
         </div>
       </div>
     </div>
-    <p class="title-foot">Tastatur · Gamepad · Touch &nbsp;|&nbsp; <span id="save-note"></span></p>
+    <p class="title-foot">Tastatur · Gamepad · Touch · bis zu 4 Spieler &nbsp;|&nbsp; <span id="save-note"></span></p>
   </section>
 
   <!-- ===== World map ===== -->
@@ -109,6 +110,19 @@
           </div>
         </div>
         </div>
+        <div class="players-pick">
+          <small>Spieler</small>
+          <div class="players-row">
+            <div class="seg seg-num" role="radiogroup" aria-label="Anzahl Spieler">
+              <button role="radio" data-set="players" data-value="1">1</button>
+              <button role="radio" data-set="players" data-value="2">2</button>
+              <button role="radio" data-set="players" data-value="3">3</button>
+              <button role="radio" data-set="players" data-value="4">4</button>
+            </div>
+            <button class="btn btn-small" data-action="controls">Tasten</button>
+          </div>
+          <p class="players-sum" id="mp-players"></p>
+        </div>
         <div class="mp-actions">
           <button class="btn btn-primary btn-big" data-action="start-level" id="btn-start">Los!</button>
           <button class="btn" data-action="shop">Laden &amp; Abzeichen</button>
@@ -125,7 +139,8 @@
         <button class="btn btn-primary" data-action="resume">Weiter</button>
         <button class="btn" data-action="restart">Level neu starten</button>
         <button class="btn" data-action="options">Optionen</button>
-        <button class="btn" data-action="help">Steuerung</button>
+        <button class="btn" data-action="controls">Spieler &amp; Tasten</button>
+        <button class="btn" data-action="help">Hilfe</button>
         <button class="btn" data-action="quit">Zur Karte</button>
       </div>
     </div>
@@ -176,10 +191,34 @@
     </div>
   </section>
 
+  <!-- ===== Players & keys ===== -->
+  <section id="screen-controls" class="screen modal hidden" aria-label="Spieler und Tasten">
+    <div class="panel panel-wide">
+      <h2>Spieler &amp; Tasten</h2>
+      <div class="ctl-top">
+        <span>Wie viele spielen mit?</span>
+        <div class="seg seg-num" role="radiogroup" aria-label="Anzahl Spieler">
+          <button role="radio" data-set="players" data-value="1">1</button>
+          <button role="radio" data-set="players" data-value="2">2</button>
+          <button role="radio" data-set="players" data-value="3">3</button>
+          <button role="radio" data-set="players" data-value="4">4</button>
+        </div>
+      </div>
+      <p class="ctl-note" id="ctl-note"></p>
+      <div class="ctl-grid" id="ctl-grid"></div>
+      <p class="ctl-note" id="ctl-pads"></p>
+      <div class="row">
+        <button class="btn btn-small" data-action="ctl-reset">Standard wiederherstellen</button>
+        <button class="btn btn-primary" data-action="back">Fertig</button>
+      </div>
+    </div>
+  </section>
+
   <!-- ===== Help ===== -->
   <section id="screen-help" class="screen modal hidden" aria-label="Steuerung">
     <div class="panel panel-wide">
       <h2>Steuerung</h2>
+      <p>Allein gelten diese Standardtasten. Unter <b>Spieler &amp; Tasten</b> kannst du jede Taste frei wählen.</p>
       <div class="help-grid">
         <div><kbd>←</kbd><kbd>→</kbd> / <kbd>A</kbd><kbd>D</kbd></div><div>Laufen</div>
         <div><kbd>Leertaste</kbd> / <kbd>↑</kbd> / <kbd>W</kbd></div><div>Springen (länger halten = höher)</div>
@@ -188,6 +227,13 @@
         <div><kbd>Esc</kbd> / <kbd>P</kbd></div><div>Pause</div>
         <div>Gamepad</div><div>Steuerkreuz/Stick, A springen, X/B rennen, Start Pause</div>
       </div>
+      <h3>Zu zweit, zu dritt oder zu viert</h3>
+      <ul class="tips">
+        <li>Auf der Weltkarte die Zahl der Spieler wählen. Alle Katzen laufen gemeinsam durch das Level, die Kamera zeigt alle.</li>
+        <li>Jede Katze hat eigene Tasten oder ein eigenes Gamepad, zum Beispiel Spieler 1 mit <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> und Spieler 2 mit den Pfeiltasten oder <kbd>O</kbd><kbd>K</kbd><kbd>L</kbd><kbd>Ö</kbd>. Die Leertaste ist dann frei.</li>
+        <li>Wer getroffen wird oder zurückbleibt, schwebt in einer Seifenblase zu den anderen zurück. Erst wenn keine Katze mehr im Spiel ist, kostet es ein Leben.</li>
+        <li>Leben, Münzen und Punkte teilt ihr euch.</li>
+      </ul>
       <h3>Tipps</h3>
       <ul class="tips">
         <li><b>Fisch</b> macht Mika groß, <b>Wollknäuel</b> lässt sie Knäuel werfen, mit der <b>Pusteblume</b> schwebt sie.</li>

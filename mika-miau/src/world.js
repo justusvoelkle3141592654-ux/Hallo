@@ -43,9 +43,40 @@ export class World {
     this.boss = null;
     this.bossFight = false;
     this.discoT = 0;
+    this.playerCount = Math.max(1, Math.min(4, opts.players || 1));
+    this.lead = 0; // index of the player the camera follows
+    this.goalT = 0;
     this.parse(def);
     this.zone = this.zoneAt(this.player.cx, this.player.cy);
     this.snapCamera();
+  }
+
+  /** The player the camera follows (player 1 unless that one is out of play). */
+  get player() {
+    return this.players[this.lead] || this.players[0];
+  }
+
+  get multi() {
+    return this.players.length > 1;
+  }
+
+  /** Nearest player who can be chased or aimed at (enemies, birds, magnets). */
+  nearestPlayer(x, y) {
+    let best = null;
+    let bd = Infinity;
+    for (const p of this.players) {
+      if (!p.inPlay || p.state === 'goal') continue;
+      const d = (p.cx - x) ** 2 + (p.cy - y) ** 2;
+      if (d < bd) {
+        bd = d;
+        best = p;
+      }
+    }
+    return best || this.player;
+  }
+
+  activePlayers() {
+    return this.players.filter((p) => p.inPlay);
   }
 
   // ------------------------------------------------------------------ parsing
@@ -121,8 +152,16 @@ export class World {
     this.start = start;
     const cp = this.session.checkpoint;
     const spawn = cp && cp.level === def.id ? { x: cp.x, y: cp.y } : start;
-    this.player = new Player(this, spawn.x, spawn.y);
-    if (this.session.power && this.session.power !== 'small') this.player.setForm(this.session.power);
+    // the cats stand side by side on the start tile
+    this.players = [];
+    const n = this.playerCount;
+    for (let i = 0; i < n; i++) {
+      const p = new Player(this, spawn.x + (n > 1 ? (i - (n - 1) / 2) * 0.7 : 0), spawn.y, i);
+      if (this.boxHitsSolid(p.x, p.y, p.w, p.h)) p.x = spawn.x + (1 - p.w) / 2;
+      p.prevX = p.x;
+      this.players.push(p);
+    }
+    if (this.session.power && this.session.power !== 'small') this.players[0].setForm(this.session.power);
   }
 
   add(e) {
@@ -259,7 +298,7 @@ export class World {
   hitBlock(tx, ty, who, from) {
     const t = this.tile(tx, ty);
     const i = ty * this.w + tx;
-    const isPlayer = who === this.player;
+    const isPlayer = !!who && who.kind === 'player';
     const big = isPlayer ? who.big || who.giant : true;
     if (t === T.BOX) {
       if (big || from === 'pound' || from === 'side' || (isPlayer && who.giant)) {
@@ -272,7 +311,7 @@ export class World {
       const content = this.contents.get(i) || 'coin';
       this.setTile(tx, ty, T.USED);
       this.bump(tx, ty);
-      this.releaseContent(tx, ty, content, from);
+      this.releaseContent(tx, ty, content, from, who);
     } else if (t === T.MULTI) {
       const hits = (this.multiHits.get(i) || 0) + 1;
       this.multiHits.set(i, hits);
@@ -322,8 +361,9 @@ export class World {
       for (let tx = Math.floor(x); tx <= Math.floor(x + w - EPS); tx++) if (BREAKABLE.has(this.tile(tx, ty))) this.smashTile(tx, ty);
   }
 
-  releaseContent(tx, ty, content, from) {
-    const p = this.player;
+  releaseContent(tx, ty, content, from, who) {
+    // the cat that hit the block decides between fish and the level's power-up
+    const p = who && who.kind === 'player' ? who : this.nearestPlayer(tx + 0.5, ty + 0.5);
     const down = from === 'above' || this.gravityDir < 0;
     if (content === 'coin') return this.popCoin(tx, ty, from);
     if (content === 'coins10') return this.popCoin(tx, ty, from);
@@ -380,10 +420,9 @@ export class World {
     this.endWonder(true);
   }
 
-  collectItem(it) {
+  collectItem(it, p = this.player) {
     if (it.removed) return;
     it.removed = true;
-    const p = this.player;
     switch (it.type) {
       case 'fish':
         if (p.form === 'small') {
@@ -409,7 +448,7 @@ export class World {
         this.addLife(it.cx, it.y);
         break;
       case 'mint':
-        this.startWonder(it);
+        this.startWonder(it, p);
         break;
     }
   }
@@ -433,15 +472,38 @@ export class World {
 
   reachGoal(goal, p) {
     const k = clamp((goal.baseY - (p.y + p.h)) / (goal.baseY - goal.topY), 0, 1);
-    goal.grabY = clamp(p.y + p.h * 0.3, goal.topY, goal.baseY - 1);
     const pts = k > 0.97 ? 5000 : Math.round((100 + k * 4000) / 100) * 100;
-    if (this.wonder.active) this.endWonder(false);
+    // the first cat at the pole ends the level; the others have a few seconds to follow
+    const first = this.state !== 'goal';
+    if (first) {
+      goal.grabY = clamp(p.y + p.h * 0.3, goal.topY, goal.baseY - 1);
+      if (this.wonder.active) this.endWonder(false);
+      this.state = 'goal';
+      this.goalHeight = k;
+      this.goalT = 0;
+      this.lead = p.index;
+    }
     p.startGoal(goal);
     this.addScore(pts, goal.poleX, p.y);
     if (k > 0.97) this.addLife(goal.poleX, p.y);
-    this.state = 'goal';
-    this.goalHeight = k;
-    this.emit('goal', { height: k, x: goal.poleX, y: p.y });
+    this.emit('goal', { height: k, x: goal.poleX, y: p.y, first, player: p.index });
+  }
+
+  /** Called by a cat that has walked into the goal house. */
+  goalReached() {
+    const done = this.players.every((q) => q.goalDone || q.state === 'out');
+    if (done) this.finishLevel();
+  }
+
+  /** After the first cat reached the goal: late cats leave the level after a while. */
+  updateGoalWindow(dt) {
+    this.goalT += dt;
+    if (this.goalT < 4.5) return;
+    for (const q of this.players) {
+      if (q.state === 'goal' || q.goalDone || q.state === 'out') continue;
+      q.leave();
+    }
+    this.goalReached();
   }
 
   finishLevel() {
@@ -453,7 +515,8 @@ export class World {
 
   spawnYarn(p) {
     const y = p.y + p.h * 0.35;
-    this.add(new YarnBall(this, p.facing > 0 ? p.x + p.w - 0.1 : p.x - 0.3, y, p.facing));
+    const ball = this.add(new YarnBall(this, p.facing > 0 ? p.x + p.w - 0.1 : p.x - 0.3, y, p.facing));
+    ball.owner = p;
     this.emit('throw', { x: p.cx, y });
   }
 
@@ -477,12 +540,13 @@ export class World {
   // ------------------------------------------------------------------ wonder
   startWonder(src) {
     const type = this.def.wonder || 'giant';
-    const p = this.player;
-    this.wonder = { active: true, type, t: 0, duration: WONDER_DURATION[type], stoneOut: false, coinT: 0 };
+    this.wonder = { active: true, type, t: 0, duration: WONDER_DURATION[type], stoneOut: false, coinT: 0, shrunk: false };
     this.freeze = 0.9;
     this.emit('wonderStart', { wonder: type, x: src.cx, y: src.cy });
-    if (type === 'giant') p.setGiant(true);
-    else if (type === 'moon') this.gravityScale = 0.38;
+    // every cat in play grows during a giant wonder
+    if (type === 'giant') {
+      for (const q of this.players) if (q.inPlay && q.state !== 'goal') q.setGiant(true);
+    } else if (type === 'moon') this.gravityScale = 0.38;
     else if (type === 'flip') this.gravityDir = -1;
     else if (type === 'disco') for (const e of this.entities) if (e.enemy && !e.boss) e.dancing = true;
     if ((type === 'moon' || type === 'flip') && this.stoneMarker) this.spawnStone(this.stoneMarker.x, this.stoneMarker.y, false);
@@ -500,9 +564,13 @@ export class World {
     wd.t += dt;
     const p = this.player;
     if (wd.type === 'giant') {
-      if (wd.t > wd.duration && p.giant) {
-        p.setGiant(false);
-        this.emit('shrink', { x: p.cx, y: p.cy });
+      if (wd.t > wd.duration && !wd.shrunk) {
+        wd.shrunk = true;
+        for (const q of this.players) {
+          if (!q.giant) continue;
+          q.setGiant(false);
+          this.emit('shrink', { x: q.cx, y: q.cy });
+        }
         // place the stone a little ahead on top of the ground
         const tx = clamp(Math.floor(p.cx + p.facing * 3), 1, this.w - 2);
         let ty = Math.floor(p.y) - 1;
@@ -531,12 +599,11 @@ export class World {
     const wd = this.wonder;
     if (!wd.active) return;
     wd.active = false;
-    const p = this.player;
-    if (p.giant) p.setGiant(false);
+    for (const q of this.players) if (q.giant) q.setGiant(false);
     this.gravityScale = 1;
     if (this.gravityDir < 0) {
       this.gravityDir = 1;
-      p.vy = 0;
+      for (const q of this.players) q.vy = 0;
     }
     for (const e of this.entities) {
       if (e.enemy) e.dancing = false;
@@ -548,12 +615,17 @@ export class World {
   }
 
   // ------------------------------------------------------------------ boss
-  startBossFight() {
+  startBossFight(by = this.player) {
     const b = this.def.boss;
     if (!b || this.bossFight) return;
     this.bossFight = true;
     for (let y = b.wallTop; y <= b.wallBottom; y++) this.setTile(b.x0 - 1, y, T.STONE);
     this.zones.push({ x0: b.x0 - 1, y0: b.y0, x1: b.x1 + 1, y1: b.y1, boss: true });
+    // cats still outside the arena float in after the one who entered it
+    if (this.multi) {
+      this.lead = by.index;
+      for (const q of this.players) if (q !== by && q.inPlay && q.cx < b.x0) q.startBubble(true);
+    }
     if (this.boss) {
       this.boss.state = 'intro';
       this.boss.timer = 0;
@@ -580,10 +652,96 @@ export class World {
   }
 
   // ------------------------------------------------------------------ death / respawn
-  onPlayerDeath() {
+  /**
+   * A cat died. With other cats still in play it comes back in a bubble (no life lost);
+   * when no cat is left the level restarts. Returns true when the whole team is out.
+   */
+  onPlayerDeath(p) {
+    const others = this.players.some((q) => q !== p && q.inPlay);
+    if (others && this.state !== 'goal') {
+      p.toBubble = true;
+      if (this.lead === p.index) this.pickLead();
+      return false;
+    }
+    if (others) return false;
     this.state = 'dead';
     this.stateT = 0;
     if (this.wonder.active) this.endWonder(false);
+    return true;
+  }
+
+  /** The camera follows another cat when its cat is out of play. */
+  pickLead() {
+    if (this.players[this.lead] && this.players[this.lead].inPlay) return;
+    const next = this.players.findIndex((q) => q.inPlay);
+    if (next >= 0) this.lead = next;
+  }
+
+  /** A cat came out of a tunnel: the camera follows it and the others float after it. */
+  onTunnelExit(p) {
+    if (!this.multi) {
+      this.snapCamera();
+      return;
+    }
+    const z = this.zoneAt(p.cx, p.cy);
+    if (z === this.zone && this.lead !== p.index) return;
+    this.lead = p.index;
+    this.zone = z;
+    this.snapCamera();
+    for (const q of this.players) {
+      if (q === p || !q.inPlay || q.state === 'tunnel') continue;
+      if (this.zoneAt(q.cx, q.cy) !== z || !this.inView(q, 1)) q.startBubble(true);
+    }
+  }
+
+  inView(q, margin = 0) {
+    const cam = this.camera;
+    return q.x + q.w > cam.x - margin && q.x < cam.x + cam.w + margin && q.y + q.h > cam.y - margin - 2 && q.y < cam.y + cam.h + margin;
+  }
+
+  /**
+   * Keeps the team on one screen: the screen edges stop cats that run ahead or fall behind,
+   * and a cat that stays out of sight floats back to the others in a bubble.
+   */
+  keepTogether(dt) {
+    const cam = this.camera;
+    const lead = this.player;
+    for (const q of this.players) {
+      if (q === lead) continue;
+      if (q.state === 'bubble') {
+        // another cat can pop the bubble by touching it
+        if (q.bubble.t > 0.5) {
+          for (const o of this.players) {
+            if (o !== q && o.inPlay && o.state === 'normal' && overlaps(o, q) && !this.boxHitsSolid(q.x, q.y, q.w, q.h)) {
+              q.popBubble();
+              break;
+            }
+          }
+        }
+        continue;
+      }
+      if (q.state !== 'normal' && q.state !== 'pound') {
+        q.offT = 0;
+        continue;
+      }
+      if (this.zoneAt(q.cx, q.cy) === this.zone && lead.state !== 'goal') {
+        const minX = cam.x + 0.05;
+        const maxX = cam.x + cam.w - q.w - 0.05;
+        if (q.x < minX || q.x > maxX) {
+          const nx = clamp(q.x, minX, maxX);
+          if (Math.abs(nx - q.x) > 0.6 || this.boxHitsSolid(nx, q.y, q.w, q.h)) q.startBubble(true);
+          else {
+            q.x = nx;
+            q.vx = 0;
+          }
+        }
+      }
+      if (this.inView(q, 0.5)) q.offT = 0;
+      else {
+        q.offT += dt;
+        if (q.offT > 1) q.startBubble(true);
+      }
+    }
   }
 
   // ------------------------------------------------------------------ camera
@@ -614,17 +772,32 @@ export class World {
   updateCamera(dt, snap = false) {
     const p = this.player;
     const cam = this.camera;
-    if (p.state !== 'dead') this.zone = this.zoneAt(p.cx, p.cy);
+    if (p.state !== 'dead' && p.state !== 'bubble') this.zone = this.zoneAt(p.cx, p.cy);
     const z = this.zone;
     const g = this.gravityDir;
-    cam.look = snap ? p.facing * 1.4 : damp(cam.look, p.facing * 1.6 + clamp(p.vx * 0.12, -1.1, 1.1), 2.6, dt);
-    const tx = p.cx + cam.look - cam.w / 2;
+    // with several cats the camera frames all of them in the leader's zone, the leader always well inside
+    let fx = p.cx;
+    let group = 0;
+    if (this.multi) {
+      let x0 = p.cx;
+      let x1 = p.cx;
+      for (const q of this.players) {
+        if (q === p || !q.inPlay || q.state === 'tunnel' || this.zoneAt(q.cx, q.cy) !== z) continue;
+        x0 = Math.min(x0, q.cx);
+        x1 = Math.max(x1, q.cx);
+        group++;
+      }
+      if (group) fx = clamp((x0 + x1) / 2, p.cx - cam.w / 2 + 3, p.cx + cam.w / 2 - 3);
+    }
+    const lookK = group ? 0.4 : 1;
+    cam.look = snap ? p.facing * 1.4 * lookK : damp(cam.look, (p.facing * 1.6 + clamp(p.vx * 0.12, -1.1, 1.1)) * lookK, 2.6, dt);
+    const tx = fx + cam.look - cam.w / 2;
     const feet = g > 0 ? p.y + p.h : p.y;
     if (p.onGround || p.wallDir || snap || p.state === 'goal' || p.state === 'rescue') cam.groundY = feet;
     let ty = g > 0 ? cam.groundY - cam.h * 0.7 : cam.groundY - cam.h * 0.3;
     if (p.y < cam.y + cam.h * 0.2) ty = Math.min(ty, p.y - cam.h * 0.2);
     if (p.y + p.h > cam.y + cam.h * 0.86) ty = Math.max(ty, p.y + p.h - cam.h * 0.86);
-    if (p.state === 'dead') ty = cam.y;
+    if (p.state === 'dead' || p.state === 'bubble') ty = cam.y;
     if (snap) {
       cam.x = tx;
       cam.y = ty;
@@ -642,12 +815,15 @@ export class World {
 
   // ------------------------------------------------------------------ update
   update(dt, input) {
-    this.input = input;
+    // one input per player (a single input object is accepted for player 1)
+    const inputs = Array.isArray(input) ? input : [input];
+    this.input = inputs[0] || emptyInput();
     this.stateT += dt;
     // remember positions for render interpolation
-    const pl = this.player;
-    pl.prevX = pl.x;
-    pl.prevY = pl.y;
+    for (const q of this.players) {
+      q.prevX = q.x;
+      q.prevY = q.y;
+    }
     for (const e of this.entities) {
       e.prevX = e.x;
       e.prevY = e.y;
@@ -656,11 +832,10 @@ export class World {
     this.camera.prevY = this.camera.y;
     if (this.freeze > 0) {
       this.freeze -= dt;
-      this.player.giantT = damp(this.player.giantT, this.player.giant ? 1 : 0, 6, dt);
+      for (const q of this.players) q.giantT = damp(q.giantT, q.giant ? 1 : 0, 6, dt);
       return;
     }
     this.time += dt;
-    const p = this.player;
     // keep enemies near the view active
     const cam = this.camera;
     const ax0 = cam.x - 3;
@@ -669,7 +844,7 @@ export class World {
       if (!e.active && (e.alwaysActive || (e.x + e.w > ax0 && e.x < ax1))) e.active = true;
     }
     for (const pl of this.platforms) pl.update(dt);
-    if (!this.demo) p.update(dt, input);
+    if (!this.demo) for (let i = 0; i < this.players.length; i++) this.players[i].update(dt, inputs[i] || EMPTY_INPUT);
     this.updateWonder(dt);
     for (let i = 0; i < this.entities.length; i++) {
       const e = this.entities[i];
@@ -677,11 +852,18 @@ export class World {
       e.update(dt);
     }
     if (!this.demo) {
-      this.interact();
-      this.hazards();
+      for (const q of this.players) {
+        this.interact(q);
+        this.hazards(q);
+      }
+      if (this.multi) this.pickLead();
+      if (this.state === 'goal') this.updateGoalWindow(dt);
     }
     // boss trigger
-    if (this.def.boss && !this.bossFight && p.cx > this.def.boss.trigger) this.startBossFight();
+    if (this.def.boss && !this.bossFight) {
+      const q = this.players.find((o) => o.inPlay && o.cx > this.def.boss.trigger);
+      if (q) this.startBossFight(q);
+    }
     if (this.entities.some((e) => e.removed)) this.entities = this.entities.filter((e) => !e.removed);
     if (this.demo) {
       const z = this.zones[0];
@@ -693,12 +875,15 @@ export class World {
       }
       cam.y = z.y1 - cam.h;
       cam.prevY = cam.y;
-    } else this.updateCamera(dt);
+    } else {
+      this.updateCamera(dt);
+      if (this.multi && this.state !== 'dead') this.keepTogether(dt);
+    }
   }
 
-  interact() {
-    const p = this.player;
-    if (p.state === 'dead' || p.state === 'tunnel') return;
+  interact(p) {
+    if (!p.inPlay || p.state === 'tunnel') return;
+    const inp = p.inp || EMPTY_INPUT;
     const disco = this.wonder.active && this.wonder.type === 'disco';
     for (const e of this.entities) {
       if (e.removed || !e.active || !overlaps(p, e)) continue;
@@ -713,7 +898,7 @@ export class World {
           const fromAbove = p.vy > 0 && p.prevY + p.h <= e.y + 0.3;
           if (fromAbove) {
             e.kick(p);
-            p.bounceOff(this.input.jump);
+            p.bounceOff(inp.jump);
           } else {
             e.kick(p);
             p.hurtTimer = Math.max(p.hurtTimer, 0.2);
@@ -729,7 +914,7 @@ export class World {
             continue;
           }
           e.stomp(p);
-          p.bounceOff(this.input.jump);
+          p.bounceOff(inp.jump);
           p.combo++;
           if (!e.boss && e.kind !== 'vacuum' && e.kind !== 'dog') this.addScore([200, 400, 800, 1000, 2000][Math.min(p.combo - 1, 4)], e.cx, e.y);
           if (p.combo >= 6) this.addLife(e.cx, e.y);
@@ -745,12 +930,12 @@ export class World {
       } else if (e.interact) {
         e.interact(p);
       }
+      if (!p.inPlay) return;
     }
   }
 
-  hazards() {
-    const p = this.player;
-    if (p.state === 'dead' || p.state === 'goal' || p.state === 'tunnel' || p.state === 'rescue') return;
+  hazards(p) {
+    if (!p.inPlay || p.state === 'goal' || p.state === 'tunnel' || p.state === 'rescue') return;
     // spikes (lower 60% of a spike tile) and water
     const x0 = Math.floor(p.x + 0.08);
     const x1 = Math.floor(p.x + p.w - 0.08);
@@ -779,7 +964,7 @@ export class World {
       }
     }
     // pits
-    const z = this.zone;
+    const z = this.multi ? this.zoneAt(p.cx, p.cy) : this.zone;
     const fell = this.gravityDir > 0 ? p.y > z.y1 + 1.2 : p.y + p.h < z.y0 - 1.2;
     if (fell) {
       if (this.badge === 'bubble' && !this.session.bubbleUsed) {
@@ -797,5 +982,7 @@ export function emptyInput() {
     pressed: { jump: false, run: false, down: false, up: false, pause: false },
   };
 }
+
+const EMPTY_INPUT = emptyInput();
 
 export { rng };

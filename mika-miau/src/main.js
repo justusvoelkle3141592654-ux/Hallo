@@ -20,6 +20,7 @@ class Game {
     this.audio.setVolume(this.settings.music, this.settings.sfx);
     this.input = new Input();
     this.input.enabled = false;
+    this.input.configure(this.playerCount(), this.settings.controls);
     this.input.bindTouch(document.getElementById('touch'));
     this.view = document.getElementById('view');
     this.mode = 'boot'; // boot | title | map | play | results | gameover
@@ -31,7 +32,7 @@ class Game {
     this.rendererToken = 0;
     this.acc = 0;
     this.last = performance.now();
-    this.pending = blankPressed();
+    this.pending = [blankPressed()];
     this.demoInput = emptyInput();
     this.clearTimer = -1;
     this.busy = false;
@@ -126,7 +127,7 @@ class Game {
     this.clearTimer = -1;
     const def = LEVELS[0];
     this.world = new World(def, this.newSession(def, true), { demo: true });
-    this.world.player.visible = false;
+    for (const p of this.world.players) p.visible = false;
     this.attachWorld();
     this.ui.showBase('title');
     this.audio.setPaused(false);
@@ -225,8 +226,14 @@ class Game {
     this.ui.loading(false);
   }
 
+  /** Number of cats in the next level (1 = alone, up to 4 on one screen). */
+  playerCount() {
+    const n = this.settings.players | 0;
+    return n >= 1 && n <= 4 ? n : 1;
+  }
+
   buildLevel() {
-    this.world = new World(this.levelDef, this.session);
+    this.world = new World(this.levelDef, this.session, { players: this.playerCount() });
     this.attachWorld();
     this.ui.clearLabels();
     this.starPrev = 0;
@@ -237,17 +244,19 @@ class Game {
   }
 
   activateInput() {
+    const n = this.world ? this.world.players.length : this.playerCount();
+    this.input.configure(n, this.settings.controls);
     this.input.enabled = true;
     this.input.clear();
     this.input.poll();
-    this.pending = blankPressed();
+    this.pending = Array.from({ length: n }, blankPressed);
     this.acc = 0;
   }
 
   playLevelMusic() {
     const w = this.world;
     if (!w || this.mode !== 'play') return;
-    if (w.player.starTimer > 0) return this.audio.playMusic('star');
+    if (w.players.some((p) => p.starTimer > 0)) return this.audio.playMusic('star');
     if (w.wonder.active) return this.audio.playMusic(w.wonder.type === 'disco' ? 'disco' : 'wonder');
     this.audio.playMusic(this.musicOverride || THEMES[w.theme].music);
   }
@@ -276,9 +285,10 @@ class Game {
 
   afterStep() {
     const w = this.world;
-    const p = w.player;
-    if (this.starPrev > 0 && p.starTimer <= 0 && w.state === 'play') this.playLevelMusic();
-    this.starPrev = p.starTimer;
+    let star = 0;
+    for (const p of w.players) star = Math.max(star, p.starTimer);
+    if (this.starPrev > 0 && star <= 0 && w.state === 'play') this.playLevelMusic();
+    this.starPrev = star;
     if (w.state === 'dead' && !this.deathHandled && w.stateT > 2.6) {
       this.deathHandled = true;
       this.onDeath();
@@ -300,7 +310,7 @@ class Game {
     d.coins = s.coins;
     d.lifeCoins = s.lifeCoins;
     d.lives = s.lives;
-    d.power = this.world.player.form;
+    d.power = this.world.players[0].form;
     this.save.commitClear(def.id, s);
     const allNow = LEVELS.every((l) => this.save.level(l.id).cleared);
     this.results = {
@@ -443,6 +453,7 @@ class Game {
   // ---------------------------------------------------------------- settings & shop
   setSetting(key, value) {
     const s = this.settings;
+    if (key === 'players') value = Math.max(1, Math.min(4, Math.round(+value) || 1));
     if (s[key] === value) {
       this.ui.syncSettings();
       return;
@@ -475,6 +486,10 @@ class Game {
         break;
       case 'touch':
         this.ui.updateTouch();
+        break;
+      case 'players':
+        if (this.ui.top() === 'controls') this.ui.renderControls();
+        if (this.mode === 'play') this.ui.toast('Die neue Spielerzahl gilt ab dem nächsten Levelstart.', 2600);
         break;
     }
   }
@@ -556,19 +571,25 @@ class Game {
     const w = this.world;
     let alpha = 1;
     if (this.mode === 'play' && w && !this.paused) {
-      const inp = this.input.poll();
-      for (const k of PRESS_KEYS) if (inp.pressed[k]) this.pending[k] = true;
-      if (this.pending.pause) {
-        this.pending.pause = false;
-        this.pause();
+      const states = this.input.poll();
+      const pend = this.pending;
+      let pause = false;
+      for (let i = 0; i < states.length; i++) {
+        if (!pend[i]) pend[i] = blankPressed();
+        for (const k of PRESS_KEYS) if (states[i].pressed[k]) pend[i][k] = true;
+        if (pend[i].pause) {
+          pend[i].pause = false;
+          pause = true;
+        }
       }
+      if (pause) this.pause();
       if (!this.paused) {
         this.acc += dt;
         let n = 0;
         while (this.acc >= STEP && n < 6) {
-          const si = { left: inp.left, right: inp.right, up: inp.up, down: inp.down, jump: inp.jump, run: inp.run, pressed: this.pending };
+          const si = states.map((inp, i) => ({ left: inp.left, right: inp.right, up: inp.up, down: inp.down, jump: inp.jump, run: inp.run, pressed: pend[i] }));
           w.update(STEP, si);
-          this.pending = blankPressed();
+          for (let i = 0; i < pend.length; i++) pend[i] = blankPressed();
           this.flushEvents(true);
           this.acc -= STEP;
           n++;

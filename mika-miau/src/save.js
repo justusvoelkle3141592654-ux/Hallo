@@ -1,5 +1,6 @@
 // Persistent progress in localStorage (silently in-memory if storage is blocked).
 import { LEVELS } from './levels.js';
+import { defaultControls, normalizeControls } from './input.js';
 
 const KEY = 'mikamiau.save.v1';
 
@@ -12,6 +13,8 @@ export function defaultSettings() {
     sfx: 0.8,
     shake: true,
     touch: 'auto', // auto | on | off
+    players: 1, // cats on one screen (1-4)
+    controls: defaultControls(), // device and keys of each player
   };
 }
 
@@ -61,6 +64,9 @@ export class SaveStore {
       const merged = { ...base, ...d };
       merged.settings = { ...base.settings, ...(d.settings || {}) };
       if (!['low', 'medium', 'high', 'ultra'].includes(merged.settings.quality)) merged.settings.quality = 'high';
+      const n = merged.settings.players | 0;
+      merged.settings.players = n >= 1 && n <= 4 ? n : 1;
+      merged.settings.controls = normalizeControls(merged.settings.controls);
       merged.stats = { ...base.stats, ...(d.stats || {}) };
       merged.levels = d.levels && typeof d.levels === 'object' ? d.levels : {};
       if (!Array.isArray(merged.badgesOwned)) merged.badgesOwned = base.badgesOwned;

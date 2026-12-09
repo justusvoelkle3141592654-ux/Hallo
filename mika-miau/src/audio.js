@@ -601,7 +601,14 @@ export class AudioEngine {
       case 'itemSpawn': this.sfx('item'); break;
       case 'powerup': this.sfx('powerup'); break;
       case 'powerdown': this.sfx('powerdown'); break;
-      case 'die': this.stopMusic(); this.sfx('die'); break;
+      case 'die':
+        // in multiplayer a single cat floats back in a bubble: the music goes on
+        if (ev.wipe === false) this.sfx('powerdown');
+        else {
+          this.stopMusic();
+          this.sfx('die');
+        }
+        break;
       case 'spring': this.sfx('spring'); break;
       case 'throw': this.sfx('throw'); break;
       case 'yarnPop': this.sfx('pop'); break;
@@ -620,13 +627,17 @@ export class AudioEngine {
       case 'splashSmall': this.sfx('splashSmall'); break;
       case 'chirp': this.sfx('chirp'); break;
       case 'bubble': this.sfx('bubble'); break;
+      case 'bubblePop': this.sfx('pop'); break;
       case 'tunnel': this.sfx('tunnel'); break;
       case 'bossHit': this.sfx('bossHit'); break;
       case 'steam': this.sfx('steam'); break;
       case 'shoot': this.sfx('shoot'); break;
       case 'poof': this.sfx('poof'); break;
       case 'shrink': this.sfx('shrink'); break;
-      case 'goal': this.stopMusic(); this.sfx('goal'); break;
+      case 'goal':
+        if (ev.first !== false) this.stopMusic();
+        this.sfx('goal');
+        break;
       case 'clear': this.sfx('meow'); this.jingle('clear'); break;
       case 'land': if (ev.strength > 14) this.sfx('land'); break;
       case 'star': this.sfx('powerup'); this.playMusic('star'); break;

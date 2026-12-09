@@ -1,5 +1,5 @@
 // Canvas 2D renderer: draws a World in the playful or realistic style.
-import { T, VIEW_TILES_H, THEMES } from './config.js';
+import { T, VIEW_TILES_H, THEMES, PLAYER_LOOKS } from './config.js';
 import { TileArt } from './art2d/tiles.js';
 import { drawCat, catPalette } from './art2d/cat.js';
 import * as EN from './art2d/enemies.js';
@@ -728,8 +728,48 @@ export class Renderer2D {
   // ------------------------------------------------------------------ player
   drawPlayer(ctx, P, alpha) {
     const w = this.world;
-    const p = w.player;
-    if (!p.visible) return;
+    // player 1 is drawn last, on top of the others
+    for (let i = w.players.length - 1; i >= 0; i--) this.drawOnePlayer(ctx, P, alpha, w.players[i]);
+    if (w.multi) for (const p of w.players) this.drawTag(ctx, alpha, p);
+  }
+
+  /** Coloured number above each cat in multiplayer. */
+  drawTag(ctx, alpha, p) {
+    if (!p.visible || p.state === 'out' || p.state === 'dead') return;
+    const ts = this.ts;
+    const g = this.world.gravityDir;
+    const look = PLAYER_LOOKS[p.index] || PLAYER_LOOKS[0];
+    const x = (lerp(p.prevX, p.x, alpha) + p.w / 2) * ts;
+    const top = g > 0 ? lerp(p.prevY, p.y, alpha) : lerp(p.prevY, p.y, alpha) + p.h;
+    const extra = p.state === 'bubble' ? p.h * 0.5 + 0.35 : 0.3;
+    const y = (top - extra * g) * ts;
+    const r = Math.max(7, ts * 0.2);
+    ctx.save();
+    ctx.translate(x, y - g * r * 1.2);
+    ctx.fillStyle = look.tag;
+    ctx.strokeStyle = 'rgba(20,16,30,0.75)';
+    ctx.lineWidth = Math.max(1.5, ts * 0.035);
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.45, g * r * 0.7);
+    ctx.lineTo(0, g * r * 1.35);
+    ctx.lineTo(r * 0.45, g * r * 0.7);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    circle(ctx, 0, 0, r);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `800 ${Math.round(r * 1.25)}px system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(p.index + 1), 0, r * 0.06);
+    ctx.restore();
+  }
+
+  drawOnePlayer(ctx, P, alpha, p) {
+    const w = this.world;
+    if (!p.visible || p.state === 'out') return;
     const ts = this.ts;
     const t = this.time;
     if (p.hurtTimer > 0 && Math.floor(t * 18) % 2 === 0) return;
@@ -750,7 +790,7 @@ export class Renderer2D {
       pose = ph === 'slide' ? 'pole' : ph === 'hop' ? 'jump' : 'walk';
       if (ph === 'enter') face = 'happy';
     } else if (p.state === 'tunnel') pose = 'crouch';
-    else if (p.state === 'rescue') pose = 'fall';
+    else if (p.state === 'rescue' || p.state === 'bubble') pose = 'fall';
     else if (p.state === 'pound') {
       if (p.poundPhase === 'spin') {
         pose = 'spin';
@@ -776,7 +816,8 @@ export class Renderer2D {
       scale = 1 + (GIANT_SCALE - 1) * giantK;
     }
     const star = p.starTimer > 0;
-    const pal = catPalette(star ? (t * 400) % 360 : null);
+    const look = PLAYER_LOOKS[p.index] || PLAYER_LOOKS[0];
+    const pal = star ? catPalette((t * 400) % 360) : look.pal;
 
     ctx.save();
     // tunnel: sink into / rise out of the ground with clipping
@@ -791,7 +832,7 @@ export class Renderer2D {
       feet = ground + (tu.phase === 'in' ? k : 1 - k) * p.h * ts * 1.1;
     }
     // shadow on the ground below
-    if (p.state !== 'dead' && p.state !== 'tunnel') this.drawShadow(ctx, p, x, y, g);
+    if (p.state !== 'dead' && p.state !== 'tunnel' && p.state !== 'bubble') this.drawShadow(ctx, p, x, y, g);
     if (star) {
       ctx.fillStyle = `hsla(${(t * 400) % 360},90%,70%,0.35)`;
       circle(ctx, cx, feet - p.h * 0.5 * ts * g, p.h * 0.9 * ts);
@@ -813,7 +854,7 @@ export class Renderer2D {
       throwAnim: p.throwAnim, spin, pal, look: 0.4,
     });
     ctx.restore();
-    if (p.state === 'rescue') {
+    if (p.state === 'rescue' || p.state === 'bubble') {
       ctx.save();
       ctx.strokeStyle = 'rgba(255,255,255,0.85)';
       ctx.lineWidth = Math.max(2, ts * 0.05);

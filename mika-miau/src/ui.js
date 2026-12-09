@@ -1,13 +1,15 @@
 // DOM user interface: screens, HUD, world-anchored labels, world map, shop and results.
 import { LEVELS } from './levels.js';
-import { BADGES, SHOP, WONDER_NAMES, CAT_COLORS } from './config.js';
+import { BADGES, SHOP, WONDER_NAMES, CAT_COLORS, PLAYER_LOOKS } from './config.js';
+import { ACTIONS, ACTION_NAMES, KEY_PRESETS, presetKeys, defaultControls } from './input.js';
 import { drawCat } from './art2d/cat.js';
 import { drawCoin, drawStone, drawItem } from './art2d/items.js';
 import { MODEL_CREDITS } from './credits.js';
 
 const $ = (id) => document.getElementById(id);
 const INK = '#2a2433';
-const MODALS = ['pause', 'options', 'help', 'credits', 'shop', 'results', 'gameover'];
+const MODALS = ['pause', 'options', 'controls', 'help', 'credits', 'shop', 'results', 'gameover'];
+const KEY_ORDER = ['left', 'right', 'jump', 'down', 'run'];
 const BASES = ['title', 'map'];
 
 /** Position on the world map and a short description per level. */
@@ -141,6 +143,7 @@ function injectIconCss(icons) {
 }
 
 const fmt = (n) => Math.round(n).toLocaleString('de-DE');
+const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 // ------------------------------------------------------------------ title cat
 class TitleCat {
@@ -331,6 +334,18 @@ export class UI {
         this.renderShop();
         return;
       }
+      const key = e.target.closest('[data-ctl-key]');
+      if (key) {
+        const [i, a] = key.dataset.ctlKey.split(':');
+        this.startKeyCapture(+i, a);
+        return;
+      }
+      const pre = e.target.closest('[data-ctl-preset]');
+      if (pre) {
+        const [i, id] = pre.dataset.ctlPreset.split(':');
+        this.applyPreset(+i, id);
+        return;
+      }
       const b = e.target.closest('[data-action]');
       if (b && !b.disabled) {
         this.game.audio.unlock();
@@ -345,6 +360,12 @@ export class UI {
         this.game.setSetting(s.dataset.set, v);
       }
     });
+    $('ctl-grid').addEventListener('change', (e) => {
+      const sel = e.target.closest('[data-ctl-dev]');
+      if (sel) this.setDevice(+sel.dataset.ctlDev, sel.value);
+    });
+    window.addEventListener('gamepadconnected', () => this.onPadsChanged());
+    window.addEventListener('gamepaddisconnected', () => this.onPadsChanged());
     $('opt-music').addEventListener('input', (e) => this.game.setSetting('music', +e.target.value));
     $('opt-sfx').addEventListener('input', (e) => this.game.setSetting('sfx', +e.target.value));
     window.addEventListener('keydown', (e) => this.onKey(e));
@@ -370,6 +391,8 @@ export class UI {
       case 'play': g.openMap(); break;
       case 'title': g.openTitle(); break;
       case 'options': this.open('options'); break;
+      case 'controls': this.open('controls'); break;
+      case 'ctl-reset': this.resetControls(); break;
       case 'help': this.open('help'); break;
       case 'credits': this.open('credits'); break;
       case 'shop': this.open('shop'); break;
@@ -418,6 +441,7 @@ export class UI {
     }
     const a = document.activeElement;
     if (a && a.type === 'range' && (dir === 'left' || dir === 'right')) return;
+    if (a && a.tagName === 'SELECT' && (dir === 'up' || dir === 'down')) return;
     e.preventDefault();
     this.navigate(dir);
   }
@@ -444,9 +468,17 @@ export class UI {
     }
     const scr = this.topEl();
     if (!scr) return;
-    const items = [...scr.querySelectorAll('button:not([disabled]), input')].filter((el) => el.offsetParent !== null);
+    const items = [...scr.querySelectorAll('button:not([disabled]), input, select')].filter((el) => el.offsetParent !== null);
     if (!items.length) return;
     const a = document.activeElement;
+    if (a && a.tagName === 'SELECT' && (dir === 'left' || dir === 'right')) {
+      const i = a.selectedIndex + (dir === 'left' ? -1 : 1);
+      if (i >= 0 && i < a.options.length) {
+        a.selectedIndex = i;
+        a.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      return;
+    }
     if (a && a.matches('.seg button') && (dir === 'left' || dir === 'right')) {
       const sib = dir === 'left' ? a.previousElementSibling : a.nextElementSibling;
       if (sib) {
@@ -516,6 +548,10 @@ export class UI {
     if (this.stack.includes(name)) this.stack = this.stack.filter((s) => s !== name);
     this.stack.push(name);
     if (name === 'options') this.syncSettings();
+    if (name === 'controls') {
+      this.syncSettings();
+      this.renderControls();
+    }
     if (name === 'shop') this.renderShop();
     for (const m of MODALS) $('screen-' + m).classList.toggle('hidden', !this.stack.includes(m));
     // only the top modal is visible, the others wait underneath
@@ -526,6 +562,7 @@ export class UI {
   }
 
   close() {
+    if (this.top() === 'controls') this.game.input.cancelCapture();
     const name = this.stack.pop();
     if (!name) return;
     $('screen-' + name).classList.add('hidden');
@@ -563,6 +600,170 @@ export class UI {
     }
     $('opt-music').value = s.music;
     $('opt-sfx').value = s.sfx;
+    $('mp-players').textContent = this.controlsSummary();
+  }
+
+  // ---------------------------------------------------------------- players & keys
+  /** Short text such as "1: WASD · 2: Pfeiltasten". */
+  controlsSummary() {
+    const s = this.game.settings;
+    if (s.players === 1) return 'Allein · ' + this.deviceName(0);
+    const parts = [];
+    for (let i = 0; i < s.players; i++) parts.push(`${i + 1}: ${this.deviceName(i)}`);
+    return parts.join(' · ');
+  }
+
+  deviceName(i) {
+    const s = this.game.settings;
+    const c = s.controls[i];
+    if (c.dev === 'pad') return `Gamepad ${c.pad + 1}`;
+    if (c.dev === 'all' && s.players === 1) return 'alle Tasten';
+    const id = Object.keys(KEY_PRESETS).find((k) => ACTIONS.every((a) => KEY_PRESETS[k].keys[a] === c.keys[a]));
+    return id ? KEY_PRESETS[id].name : 'eigene Tasten';
+  }
+
+  renderControls() {
+    const g = this.game;
+    const s = g.settings;
+    const inp = g.input;
+    const n = s.players;
+    const solo = n === 1;
+    const padCount = inp.pads().length;
+    $('ctl-note').textContent = solo
+      ? 'Allein spielst du mit den Standardtasten – oder du wählst eigene.'
+      : 'Jede Katze braucht eigene Tasten oder ein eigenes Gamepad. Klicke auf eine Taste und drücke dann die neue.';
+    $('ctl-pads').textContent = padCount
+      ? `Verbunden: ${padCount} Gamepad${padCount > 1 ? 's' : ''}.`
+      : 'Kein Gamepad erkannt. Ein angeschlossenes Gamepad erscheint, sobald du eine Taste darauf drückst.';
+    const html = [];
+    for (let i = 0; i < n; i++) {
+      const c = s.controls[i];
+      const look = PLAYER_LOOKS[i];
+      const opts = [];
+      if (i === 0) opts.push(['all', solo ? 'Standard (alle Tasten, Gamepad, Touch)' : 'Tastatur + freie Gamepads']);
+      opts.push(['keys', 'Tastatur']);
+      for (let k = 0; k < 4; k++) opts.push(['pad' + k, `Gamepad ${k + 1}`]);
+      const cur = c.dev === 'pad' ? 'pad' + c.pad : c.dev;
+      let body = '';
+      if (c.dev === 'pad') {
+        body = '<p class="ctl-hint">Steuerkreuz oder Stick: laufen · A: springen · X oder B: rennen · Start: Pause</p>';
+        if (c.pad >= padCount) body += `<p class="ctl-warn">Gamepad ${c.pad + 1} ist gerade nicht verbunden.</p>`;
+      } else if (c.dev === 'all' && solo) {
+        body = '<p class="ctl-hint">Pfeiltasten oder WASD: laufen · Leertaste, ↑ oder W: springen · Shift: rennen · Esc: Pause. Gamepad und Touch gehen auch.</p>';
+      } else {
+        const rows = KEY_ORDER.map((a) => {
+          const k = c.keys[a];
+          return `<span>${ACTION_NAMES[a]}</span><button class="key-btn${k ? '' : ' empty'}" data-ctl-key="${i}:${a}" aria-label="${ACTION_NAMES[a]}: ${k ? esc(inp.keyLabel(k)) : 'keine Taste'} – ändern">${k ? esc(inp.keyLabel(k)) : 'frei'}</button>`;
+        }).join('');
+        const presets = Object.entries(KEY_PRESETS).map(([id, p]) => `<button class="btn btn-tiny" data-ctl-preset="${i}:${id}">${p.name}</button>`).join('');
+        body = `<div class="ctl-keys">${rows}</div><div class="ctl-presets"><small>Vorlage:</small>${presets}</div>`;
+        const missing = KEY_ORDER.filter((a) => !c.keys[a]).map((a) => ACTION_NAMES[a]);
+        if (missing.length) body += `<p class="ctl-warn">Noch ohne Taste: ${missing.join(', ')}</p>`;
+      }
+      html.push(`<div class="ctl-card" style="--tag:${look.tag}">
+        <div class="ctl-head"><span class="ctl-dot">${i + 1}</span><b>Spieler ${i + 1}</b><span>${look.name}, ${look.color}</span></div>
+        <label class="ctl-dev">Steuerung <select data-ctl-dev="${i}">${opts.map(([v, t]) => `<option value="${v}"${v === cur ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
+        ${body}
+      </div>`);
+    }
+    $('ctl-grid').innerHTML = html.join('');
+    $('mp-players').textContent = this.controlsSummary();
+  }
+
+  controlsChanged(focusSel) {
+    const g = this.game;
+    g.save.save();
+    if (g.world && g.mode === 'play') g.input.configure(g.world.players.length, g.settings.controls);
+    if (this.top() === 'controls') {
+      this.renderControls();
+      if (focusSel) {
+        const el = $('ctl-grid').querySelector(focusSel);
+        if (el) el.focus({ preventScroll: true });
+      }
+    }
+    $('mp-players').textContent = this.controlsSummary();
+  }
+
+  onPadsChanged() {
+    if (this.top() === 'controls' && !this.game.input.capture) this.renderControls();
+  }
+
+  setDevice(i, val) {
+    const s = this.game.settings;
+    const c = s.controls[i];
+    const prev = { dev: c.dev, pad: c.pad };
+    if (val.startsWith('pad')) {
+      const pad = +val.slice(3);
+      // a gamepad belongs to one player: whoever had it takes this player's old device
+      for (let j = 0; j < s.players; j++) {
+        const o = s.controls[j];
+        if (j === i || o.dev !== 'pad' || o.pad !== pad) continue;
+        o.dev = prev.dev === 'all' && j !== 0 ? 'keys' : prev.dev;
+        o.pad = prev.pad;
+      }
+      c.dev = 'pad';
+      c.pad = pad;
+    } else c.dev = val === 'all' && i !== 0 ? 'keys' : val;
+    this.controlsChanged(`[data-ctl-dev="${i}"]`);
+  }
+
+  startKeyCapture(i, action) {
+    const g = this.game;
+    const btn = $('ctl-grid').querySelector(`[data-ctl-key="${i}:${action}"]`);
+    if (!btn) return;
+    btn.classList.add('wait');
+    btn.textContent = 'Taste …';
+    g.input.captureKey((code) => {
+      if (code && g.input.isReserved(code)) {
+        this.toast(`${g.input.keyLabel(code)} ist für das Menü reserviert – bitte eine andere Taste wählen.`, 3000);
+      } else if (code) this.assignKey(i, action, code);
+      this.controlsChanged(`[data-ctl-key="${i}:${action}"]`);
+    });
+  }
+
+  assignKey(i, action, code) {
+    const g = this.game;
+    const s = g.settings;
+    const mine = s.controls[i];
+    const old = mine.keys[action];
+    const freed = new Set();
+    s.controls.forEach((c, j) => {
+      for (const a of ACTIONS) {
+        if (c.keys[a] !== code || (j === i && a === action)) continue;
+        if (j === i) c.keys[a] = old; // swap within one player
+        else {
+          c.keys[a] = null;
+          freed.add(j + 1);
+        }
+      }
+    });
+    mine.keys[action] = code;
+    if (freed.size) this.toast(`${g.input.keyLabel(code)} war bei Spieler ${[...freed].join(', ')} belegt und ist dort jetzt frei.`, 3200);
+  }
+
+  applyPreset(i, id) {
+    const g = this.game;
+    const s = g.settings;
+    const keys = presetKeys(id);
+    const codes = new Set(Object.values(keys));
+    const freed = new Set();
+    s.controls.forEach((c, j) => {
+      if (j === i) return;
+      for (const a of ACTIONS) {
+        if (!codes.has(c.keys[a])) continue;
+        c.keys[a] = null;
+        freed.add(j + 1);
+      }
+    });
+    s.controls[i].keys = keys;
+    if (freed.size) this.toast(`Einige Tasten von ${KEY_PRESETS[id].name} waren bei Spieler ${[...freed].join(', ')} belegt und sind dort jetzt frei.`, 3400);
+    this.controlsChanged(`[data-ctl-preset="${i}:${id}"]`);
+  }
+
+  resetControls() {
+    this.game.settings.controls = defaultControls();
+    this.toast('Standardsteuerung wiederhergestellt.');
+    this.controlsChanged();
   }
 
   touchWanted() {
